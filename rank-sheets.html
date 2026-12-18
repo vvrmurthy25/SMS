@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#2E6B3F"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Smart School">
+<title>Rank List &amp; Grading Abstract – Smart School AI Tools</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+:root{
+  --board:#1E4D3A; --board-dk:#123526; --chalk:#FFFFFF; --ink:#0E1712; --muted:#3F4C45; --rule:#C9D3CC;
+  --saffron:#E9A23B; --gold:#D9A21B; --silver:#9AA5AE; --bronze:#B87333; --red:#B3362C;
+  --gA:#11653C; --gB:#1D4C9E; --gC:#94600F; --gD:#A8241A;
+  --head:"Baloo 2",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --body:"Hind",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#EEF2EF;color:var(--ink);font-family:var(--body);padding-bottom:env(safe-area-inset-bottom,0px)}
+.wrap{max-width:860px;margin:0 auto;padding:16px}
+h1{font-family:var(--head);font-size:1.6rem;line-height:1.15;margin:6px 0 4px;color:var(--board)}
+.lead{margin:0 0 14px;color:var(--muted)}
+.ctl{background:#fff;border:1px solid var(--rule);border-radius:14px;padding:14px;display:grid;gap:12px}
+.ctl label{font-weight:700;display:block;margin-bottom:6px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.row>div{flex:1 1 200px}
+select,input{width:100%;min-height:46px;border:2px solid var(--rule);border-radius:10px;padding:8px 10px;font:inherit;background:#fff;color:var(--ink)}
+select:focus,input:focus,.btn:focus-visible{outline:3px solid var(--saffron);outline-offset:2px}
+.btn{min-height:48px;padding:10px 20px;border-radius:10px;border:0;background:var(--board);color:#fff;font:600 1rem var(--body);cursor:pointer}
+.btn:hover{background:var(--board-dk)}
+.btn[disabled]{opacity:.6;cursor:wait}
+.msg{padding:12px 14px;border-radius:10px;background:#FFF4E0;border:1px solid #F1D29A;margin:12px 0}
+.msg a{color:var(--board);font-weight:700}
+.note{font-size:.88rem;color:var(--muted);margin:0}
+.pv{margin-top:16px;overflow:hidden}
+.pv h2{font:700 1.05rem var(--head);margin:0 0 8px;color:var(--board)}
+.scaler{transform-origin:top left}
+.pv .pg{box-shadow:0 4px 18px rgba(20,40,30,.18);margin-bottom:14px}
+
+/* ---------- printable pages ---------- */
+.pg{background:var(--chalk);color:var(--ink);font-family:var(--body);position:relative;overflow:hidden;display:flex;flex-direction:column}
+.pg.por{width:210mm;height:296.5mm;padding:6mm 6.5mm 6mm}
+.pg.lan{width:297mm;height:209.5mm;padding:6mm 7mm 6mm}
+.hd{color:#000;padding:0 1mm 2.4mm;position:relative;text-align:center;border-bottom:.7mm solid #000}
+
+.hd .sc{font:800 19pt/1.1 var(--head);letter-spacing:.2px;color:#000}
+.hd .ad{font-size:10pt;font-weight:600;color:#111;margin-top:.8mm}
+.hd .tt{display:flex;justify-content:space-between;align-items:baseline;gap:4mm;margin-top:2.6mm;border-top:.3mm solid #000;padding-top:2mm;text-align:left}
+.hd .tt b{font:800 15pt/1 var(--head);color:#000;text-transform:none}
+.hd .tt span{font-size:11pt;font-weight:700;color:#000}
+table.rk{width:100%;border-collapse:collapse;margin-top:5mm;table-layout:fixed}
+table.rk th{background:#DCE7DF;color:#0B2A1C;font-weight:800;font-size:8.2pt;line-height:1.1;padding:1.2mm .4mm;border:.3mm solid #8FA597;text-align:center}
+table.rk th.sub{font-size:7.6pt;letter-spacing:-.1px;padding-left:0;padding-right:0}
+table.rk td{border:.3mm solid #9FB2A5;text-align:center;font-size:9.8pt;font-weight:700;color:#0E1712;padding:0 .4mm;line-height:1.1}
+table.rk td.nm{text-align:left;font-weight:700;font-size:9.2pt;line-height:1.05;padding-left:1.4mm;overflow:hidden}table.rk td.nm.s1{font-size:8.6pt}table.rk td.nm.s2{font-size:7.8pt;line-height:1.02}table.rk td.nm.s3{font-size:7.2pt;line-height:1}td.res{font-size:8.8pt}
+table.rk tr:nth-child(even) td{background:#EEF3EF}
+table.rk td.tot{font-weight:800;font-size:10.4pt}
+td.g{font-weight:800;font-size:8.8pt}
+.gA{color:var(--gA)}.gB{color:var(--gB)}.gC{color:var(--gC)}.gD{color:var(--gD)}
+td.res.fail{color:var(--red);font-weight:800}
+td.res.pass{color:var(--gA);font-weight:700}
+td.res.abs{color:var(--muted);font-weight:700}
+td.rkc{font:800 11pt var(--head)}
+tr.m1 td,tr.m2 td,tr.m3 td{background:#FFF6DF!important}
+tr.m1 td.rkc span,tr.m2 td.rkc span,tr.m3 td.rkc span{display:inline-grid;place-items:center;width:6.4mm;height:6.4mm;border-radius:50%;color:#fff;font-size:9pt}
+tr.m1 td.rkc span{background:var(--gold)}tr.m2 td.rkc span{background:var(--silver)}tr.m3 td.rkc span{background:var(--bronze)}
+tr.m1 td:first-child{box-shadow:inset 1.2mm 0 0 var(--gold)}tr.m2 td:first-child{box-shadow:inset 1.2mm 0 0 var(--silver)}tr.m3 td:first-child{box-shadow:inset 1.2mm 0 0 var(--bronze)}
+.ft{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;font-size:9pt;font-weight:600;color:var(--muted);padding-top:3mm}
+.sig{display:flex;gap:18mm}
+.sig span{border-top:.35mm solid #2F3B35;padding-top:1mm;min-width:32mm;text-align:center;color:var(--ink);font-weight:700}
+.cheer{font:700 9.5pt var(--head);color:var(--board);margin-top:2.6mm}
+
+/* abstract */
+table.ab{width:100%;border-collapse:collapse;margin-top:6mm;table-layout:fixed}
+table.ab th,table.ab td{border:.35mm solid #8FA597;text-align:center;font-size:11pt;font-weight:700;color:#0E1712;padding:0}
+table.ab thead th{background:#DCE7DF;color:#0B2A1C;font-weight:800}
+table.ab thead tr:first-child th{font-size:10pt;padding:1.6mm .4mm;background:#D9DED9;color:#000;border-color:#8FA597}
+table.ab thead tr:first-child th.tg{background:#C9CFC9;color:#000;border-color:#8FA597}
+table.ab thead tr:nth-child(2) th{font-size:9.2pt;padding:1mm 0}
+table.ab th.gr{background:#DCE7DF;color:#0B2A1C;font:800 12.5pt var(--head)}
+table.ab td.t{font-weight:800;background:#EEF3EF}
+table.ab td.z{color:#7D8A82;font-weight:600}
+table.ab tr.sum td{font-weight:800;background:#EAF0EB}
+table.ab tr.pp td{font-weight:800;background:#FFEDC6;color:#6A3D08;font-size:9.4pt}
+table.ab tr.pp th,table.ab tr.sum th{font-size:10pt}
+table.ab td.gl{border-left:.6mm solid #6E8A7A}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.cb{margin-top:3.2mm;display:flex;justify-content:space-between;align-items:baseline;border-bottom:.5mm solid #000;padding:0 .6mm .6mm;font:800 11.5pt/1.1 var(--head);color:#000}
+.cb small{font:700 9pt var(--body);color:#222}
+.cb+table.rk{margin-top:1.4mm}
+</style>
+<style id="ssat-inp">input,select,textarea{color:var(--ink,#18232E)!important;-webkit-text-fill-color:var(--ink,#18232E);font-size:16px;font-weight:600}input::placeholder,textarea::placeholder{color:var(--muted,#56636F)!important;-webkit-text-fill-color:var(--muted,#56636F);opacity:1;font-weight:500}select option{color:#18232E;background:#fff}.status{font-size:1rem}</style><style id="ssat-flat">/* clean look: no colour bands or boxes; dotted lines between items; colour only in bold text and buttons */
+a.ssat-home,.ssat-home{background:transparent!important;color:#14532D!important;font-weight:800!important;border-bottom:1.5px dotted rgba(110,125,140,.6)!important}
+@media (prefers-color-scheme: dark){a.ssat-home,.ssat-home{color:#8FD3A6!important}}
+.panel,#setup,.ctl,.box,.idcard,.loadbox{background:transparent!important;border:0!important;border-bottom:1.5px dotted rgba(110,125,140,.6)!important;border-radius:0!important;box-shadow:none!important;padding-left:2px!important;padding-right:2px!important}
+#dgL{background:transparent!important;border:0!important;box-shadow:none!important}
+#dgL>*{background:transparent!important;border:0!important;border-bottom:1.5px dotted rgba(110,125,140,.6)!important;border-radius:0!important;box-shadow:none!important}
+.tile{background:transparent!important;border:0!important;border-bottom:1.5px dotted rgba(110,125,140,.6)!important;border-radius:0!important;min-height:0!important;box-shadow:none!important}
+.tiles{gap:0!important}
+.subs .st{background:transparent!important;color:var(--c)!important;border:2px solid var(--c)!important;border-radius:10px!important;box-shadow:none!important;padding-left:14px!important;min-height:88px!important}
+.subs .st::before,.subs .st::after{display:none!important}
+.subs .st *{color:inherit}
+.subs .st em{background:transparent!important;border:1.5px solid var(--c)!important;color:var(--c)!important;font-weight:700}
+.subs .st[aria-pressed=true],.subs .st.on{background:var(--c)!important;color:#fff!important}
+.subs .st[aria-pressed=true] em,.subs .st.on em{color:#fff!important;border-color:#fff!important}
+
+#setup .bar,.wrap>.bar,#dutyRows>*,.roles,.rolegrid>*{background:transparent!important;border:0!important;border-bottom:1.5px dotted rgba(110,125,140,.6)!important;border-radius:0!important;box-shadow:none!important}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1 id="h1">Rank List</h1>
+  <p class="lead" id="lead">Choose the exam and download a PDF ready to print.</p>
+  <div id="need" class="msg" hidden>No marks file yet. Go to the <a href="index.html">home page</a>, upload the marks file or paste the Google Sheet link, then come back here.</div>
+  <div id="bad" class="msg" hidden></div>
+  <section class="ctl" id="ctl" hidden>
+    <div class="row">
+      <div><label for="exSel">Exam</label><select id="exSel"></select></div>
+      <div id="clsBox" hidden><label for="clsSel">Class</label><select id="clsSel"></select></div>
+      <div style="flex:0 0 auto"><button class="btn" id="dl" type="button">⬇ Download PDF</button></div>
+    </div>
+    <p class="note" id="info"></p>
+  </section>
+  <section class="pv" id="pv" hidden>
+    <h2>Preview</h2>
+    <div id="sc" class="scaler"><div id="pages"></div></div>
+  </section>
+</main>
+<script src="ssat-sheet.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const isN=v=>typeof v==='number';
+const MODE=new URLSearchParams(location.search).get('mode')==='abstract'?'abstract':'rank';
+const ls=k=>{try{return localStorage.getItem(k)||''}catch(e){return''}};
+let D=null;   // {stu, ex, meta}
+
+function idbGet(key){return new Promise(res=>{try{const r=indexedDB.open('ssat',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');
+  r.onsuccess=()=>{try{const g=r.result.transaction('files','readonly').objectStore('files').get(key);g.onsuccess=()=>res(g.result||null);g.onerror=()=>res(null)}catch(e){res(null)}};r.onerror=()=>res(null)}catch(e){res(null)}})}
+
+const gc=g=>{g=String(g||'');return/^A/.test(g)?'gA':/^B/.test(g)?'gB':/^C/.test(g)?'gC':/^D/.test(g)?'gD':''};
+const exName=b=>{const n=(b.name||'').trim();return n&&n.toUpperCase()!==b.k?n:b.k};
+const titleCase=t=>String(t).toLowerCase().replace(/(^|[\s\-(])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
+function school(){return{n:ls('ssat_school')||D.meta.school||'',a:ls('ssat_addr')}}
+function header(b,word,ct){const s=school(),cls=ct!=null?esc(ct):D.meta.cls?`Class ${esc(D.meta.cls)}`:'';
+  return`<div class="hd"><div class="sc">${esc(s.n||'School name')}</div>${s.a?`<div class="ad">${esc(s.a)}</div>`:''}
+  <div class="tt"><b>${word}</b><span>${cls}${cls?', ':''}${esc(titleCase(exName(b)))}</span></div></div>`}
+
+/* ---------- class groups ---------- */
+const CLS=()=>(D.meta.classes||[]).filter(c=>c!=='');
+function groups(){const cs=CLS(),v=$('#clsSel').value;
+  if(cs.length<2)return[{c:cs[0]||D.meta.cls||'',stu:D.stu}];
+  return(v==='ALL'?cs:[v]).map(c=>({c,stu:D.stu.filter(s=>s.c===c)}))}
+const clsText=gs=>{const c=gs.map(g=>g.c).filter(Boolean);return c.length?(c.length>1?'Classes ':'Class ')+c.join(', '):''};
+
+/* ---------- rank list ---------- */
+// Up to 30 students per A4 page. Small classes share a page (each its own table);
+// a class never starts on one page and spills to the next unless it alone has more than 30.
+function rankPages(b){
+  const CAP=30, many=CLS().length>1&&$('#clsSel').value==='ALL';
+  const abs=r=>r.e.res==='ABSENT'||!isN(r.e.tm);
+  const blocks=[];
+  groups().forEach(g=>{
+    const rows=g.stu.map(s=>({s,i:D.stu.indexOf(s),e:s.ex[b.k]})).filter(r=>r.e);
+    if(!rows.length)return;
+    rows.sort((a,c)=>(abs(a)-abs(c))||((isN(a.e.rk)?a.e.rk:1e6)-(isN(c.e.rk)?c.e.rk:1e6))||a.i-c.i);
+    const gb=(D.meta.exBy&&D.meta.exBy[g.c]||[]).find(x=>x.k===b.k)||b, hs=((g.stu[0]&&g.stu[0].scale)||D.meta.scale)!=='P';
+    const subs=gb.subs.filter(x=>rows.some(r=>r.e.subs.some(y=>y.n===x.n)));   // e.g. no EVS for Classes 1 & 2
+    const k=Math.ceil(rows.length/CAP),per=Math.ceil(rows.length/k);
+    for(let p=0;p<k;p++)blocks.push({c:g.c,hs,n:rows.length,subs,rows:rows.slice(p*per,(p+1)*per),from:p*per,contd:p>0,full:k>1});
+  });
+  // vertical space (mm) left for tables on an A4 page after the header, cheer line and footer
+  const AV=228,TH=12.5+(many?10.6:5),fits=(nr,nt)=>nr<=CAP&&nr*5.8+nt*TH<=AV;
+  const pages=[];
+  blocks.forEach(bl=>{const last=pages[pages.length-1],used=last?last.reduce((a,x)=>a+x.rows.length,0):0;
+    if(last&&!bl.full&&!last.some(x=>x.full)&&fits(used+bl.rows.length,last.length+1))last.push(bl);else pages.push([bl])});
+  if(!pages.length)pages.push([]);
+  const table=(bl,rowH)=>{const HS=bl.hs,subs=bl.subs.map(x=>x.n);
+    const mw=HS?7:8.4,gw=HS?5.4:6.6,nmW=Math.max(38,Math.min(74,197-(8.5+11+9+(HS?11.5:0)+10)-subs.length*(mw+gw)));
+    const cols=`<colgroup><col style="width:8.5mm"><col style="width:${nmW.toFixed(1)}mm">${subs.map(()=>`<col style="width:${mw}mm"><col style="width:${gw}mm">`).join('')}<col style="width:11mm"><col style="width:9mm">${HS?'<col style="width:11.5mm">':''}<col style="width:10mm"></colgroup>`;
+    const head=`<thead><tr><th rowspan="2">S.No</th><th rowspan="2">Student Name</th>${bl.subs.map(x=>`<th class="sub" colspan="2">${esc(x.n)}</th>`).join('')}<th rowspan="2">Total</th><th rowspan="2">Grade</th>${HS?'<th rowspan="2">Result</th>':''}<th rowspan="2">Rank</th></tr>
+    <tr>${subs.map(()=>'<th>M</th><th>G</th>').join('')}</tr></thead>`;
+    const line=(r,k)=>{const e=r.e,rk=e.rk,m=isN(rk)&&rk<=3?' class="m'+rk+'"':'';const res=(e.res||'').toUpperCase();
+      return`<tr${m} style="height:${rowH}mm"><td>${k+1}</td><td class="nm${String(r.s.name).length>64?' s3':String(r.s.name).length>50?' s2':String(r.s.name).length>26?' s1':''}">${esc(r.s.name)}</td>${subs.map(n=>{const x=e.subs.find(y=>y.n===n);return x?`<td>${esc(x.m)}</td><td class="g ${gc(x.g)}">${esc(x.g==='-'?'':x.g)}</td>`:'<td></td><td></td>'}).join('')}
+      <td class="tot">${esc(isN(e.tm)?e.tm:(e.tm==='AB'?'AB':''))}</td><td class="g ${gc(e.tg)}">${esc(e.tg==='-'?'':e.tg)}</td>${HS?`<td class="res ${res==='FAIL'?'fail':res==='PASS'?'pass':'abs'}">${esc(res)}</td>`:''}<td class="rkc">${isN(rk)?(rk<=3?`<span>${rk}</span>`:rk):''}</td></tr>`};
+    const bar=many?`<div class="cb"><span>Class ${esc(bl.c)}${bl.contd?' (continued)':''}</span><small>${bl.n} student${bl.n>1?'s':''}</small></div>`:'';
+    return`${bar}<table class="rk">${cols}${head}<tbody>${bl.rows.map((r,k)=>line(r,bl.from+k)).join('')}</tbody></table>`};
+  let out='';const P=pages.length;
+  pages.forEach((pg,p)=>{const nr=pg.reduce((a,x)=>a+x.rows.length,0),nt=pg.length;
+    const rowH=Math.min(9.6,Math.max(5.6,(AV-nt*TH)/Math.max(nr,1))).toFixed(2);
+    const ct=clsText(pg.map(x=>({c:x.c})).filter((x,i,a)=>a.findIndex(y=>y.c===x.c)===i));
+    out+=`<div class="pg por">${header(b,'Rank List',ct)}${pg.map(bl=>table(bl,rowH)).join('')}
+    ${p===P-1?`<div class="cheer">Well done, toppers! Everyone can climb higher in the next exam.</div>`:''}
+    <div class="ft"><span>Page ${p+1} of ${P}</span>${p===P-1?'<div class="sig"><span>Class Teacher</span><span>Head Master</span></div>':''}</div></div>`});
+  const n=blocks.reduce((a,x)=>a+x.rows.length,0),nc=new Set(blocks.map(x=>x.c)).size;
+  return{html:out,info:`${nc>1?nc+' classes, ':''}${n} students, ${P} page${P>1?'s':''}.`};
+}
+
+/* ---------- grading abstract ---------- */
+function abstractPage(b){
+  const gs=groups().map(g=>abstractOne(b,g)).filter(Boolean);
+  if(!gs.length)return{html:abstractOne(b,{c:'',stu:[]},1).html,info:'No marks in '+b.k+'.'};
+  return{html:gs.map(x=>x.html).join(''),info:gs.length>1?`${gs.length} classes, one page each. `+gs.map(x=>x.info).join(' '):gs[0].info};
+}
+function abstractOne(b,g,force){
+  b=(D.meta.exBy&&D.meta.exBy[g.c]||[]).find(x=>x.k===b.k)||b;
+  const HS=((g.stu[0]&&g.stu[0].scale)||D.meta.scale)!=='P', G=HS?['A1','A2','B1','B2','C1','C2','D1','D2']:['A+','A','B+','B','C'], low=G[G.length-1];
+  const live=g.stu.map(s=>s.ex[b.k]?{s,e:s.ex[b.k]}:null).filter(Boolean);
+  if(!live.length&&!force)return null;
+  const cols=b.subs.filter(x=>live.some(r=>r.e.subs.some(y=>y.n===x.n))).map(x=>({n:x.n,get:e=>{const y=e.subs.find(z=>z.n===x.n);return y?y.g:''}})).concat([{n:'TOTAL GRADE',tg:1,get:e=>e.tg}]);
+  const cnt=(c,g,gen)=>live.filter(r=>c.get(r.e)===g&&(!gen||r.s.gen===gen)).length;
+  const W=266/(cols.length*3);
+  let h=`<div class="pg lan">${header(b,'Grading Abstract',g.c?'Class '+g.c:null)}<table class="ab"><colgroup><col style="width:17mm">${cols.map(()=>`<col style="width:${W}mm"><col style="width:${W}mm"><col style="width:${W}mm">`).join('')}</colgroup>
+  <thead><tr><th class="gr" rowspan="2">Grade</th>${cols.map(c=>`<th colspan="3" class="${c.tg?'tg':''}">${esc(c.n)}</th>`).join('')}</tr><tr>${cols.map(()=>'<th>B</th><th>G</th><th>T</th>').join('')}</tr></thead><tbody>`;
+  const rh=(HS?12.2:15)+"mm";
+  G.forEach(g=>{h+=`<tr style="height:${rh}"><th class="gr">${g}</th>${cols.map(c=>{const B=cnt(c,g,'B'),Gi=cnt(c,g,'G'),T=cnt(c,g);return`<td class="gl${B?'':' z'}">${B}</td><td class="${Gi?'':'z'}">${Gi}</td><td class="t">${T}</td>`}).join('')}</tr>`});
+  const tot=(c,gen)=>G.reduce((a,g)=>a+cnt(c,g,gen),0);
+  h+=`<tr class="sum" style="height:${rh}"><th class="gr">Total</th>${cols.map(c=>`<td class="gl">${tot(c,'B')}</td><td>${tot(c,'G')}</td><td>${tot(c)}</td>`).join('')}</tr>`;
+  const pc=(c,gen)=>{const t=tot(c,gen);return t?Math.round((t-cnt(c,low,gen))*100/t)+'%':'–'};
+  h+=`<tr class="pp" style="height:${rh}"><th class="gr" style="font-size:8.6pt">${HS?'Pass %':'Above '+low+' %'}</th>${cols.map(c=>`<td class="gl">${pc(c,'B')}</td><td>${pc(c,'G')}</td><td>${pc(c)}</td>`).join('')}</tr></tbody></table>
+  <div class="ft"><span>B = Boys, G = Girls, T = Total. Students absent for the whole exam are not counted.${HS?' Pass % counts students without D2.':''}</span><div class="sig"><span>Class Teacher</span><span>Head Master</span></div></div></div>`;
+  const nog=live.filter(r=>!/^[BG]$/.test(r.s.gen)).length;
+  return{html:h,info:`${g.c&&CLS().length>1?'Class '+g.c+': ':''}${live.length} students in ${b.k}.`+(nog?` ${nog} student${nog>1?'s have':' has'} no gender (B/G) in the sheet, so they appear only in T.`:'')};
+}
+
+function build(){const b=D.ex.find(x=>x.k===$('#exSel').value)||D.ex[D.ex.length-1];
+  const r=MODE==='rank'?rankPages(b):abstractPage(b);$('#pages').innerHTML=r.html;$('#info').textContent=r.info;$('#pv').hidden=false;fitPreview()}
+function fitPreview(){const pg=$('#pages .pg');if(!pg)return;const w=$('#pv').clientWidth,pw=pg.offsetWidth,k=Math.min(1,w/pw);
+  $('#sc').style.transform=`scale(${k})`;$('#sc').style.height=($('#pages').offsetHeight*k)+'px'}
+addEventListener('resize',fitPreview);
+
+async function download(){const btn=$('#dl'),t=btn.textContent;if(!window.html2pdf){alert('The PDF tool did not load. Check the internet connection and reload.');return}
+  btn.disabled=true;btn.textContent='Preparing PDF…';
+  const b=D.ex.find(x=>x.k===$('#exSel').value),land=MODE==='abstract';
+  const holder=document.createElement('div');holder.style.cssText='position:fixed;left:-10000px;top:0';holder.innerHTML=$('#pages').innerHTML;document.body.append(holder);
+  const pages=[...holder.querySelectorAll('.pg')];
+  const opt={margin:0,image:{type:'png'},html2canvas:{scale:3,useCORS:true,scrollY:0,backgroundColor:'#FFFFFF'},jsPDF:{unit:'mm',format:'a4',orientation:land?'landscape':'portrait',compress:true}};
+  const cv=$('#clsSel').value,cls=CLS().length>1?(cv==='ALL'?'AllClasses_':'Class'+cv+'_'):D.meta.cls?'Class'+D.meta.cls+'_':'',fn=`${land?'Grading_Abstract':'Rank_List'}_${cls}${b.k}.pdf`;
+  try{await (document.fonts?document.fonts.ready:0);
+    let w=html2pdf().set(opt).from(pages[0]).toPdf();
+    for(const p of pages.slice(1))w=w.get('pdf').then(pdf=>{pdf.addPage()}).from(p).toContainer().toCanvas().toPdf();
+    await w.save(fn)}
+  catch(e){alert('Could not make the PDF: '+(e.message||e))}
+  holder.remove();btn.disabled=false;btn.textContent=t}
+
+(async function init(){
+  if(MODE==='abstract'){document.title='Grading Abstract – Smart School AI Tools';$('#h1').textContent='Grading Abstract';$('#lead').textContent='Grade counts for boys, girls and total in every subject, on one landscape A4 page.'}
+  else $('#lead').textContent='Students in rank order, spread evenly over A4 pages for the classroom wall.';
+  const f=await idbGet('marks');if(!f){$('#need').hidden=false;return}
+  try{D=await SSAT.load(f.buf)}
+  catch(e){$('#bad').hidden=false;$('#bad').textContent='Could not read '+(f.name||'the file')+': '+(e.message||e);return}
+  $('#exSel').innerHTML=D.ex.map(b=>`<option value="${esc(b.k)}">${esc(b.k)}${exName(b)!==b.k?' – '+esc(titleCase(exName(b))):''}</option>`).join('');
+  $('#exSel').value=D.ex[D.ex.length-1].k;
+  const cs=CLS();if(cs.length>1){$('#clsSel').innerHTML=`<option value="ALL">All classes${MODE==='rank'?' (small classes share a page)':' (one page each)'}</option>`+cs.map(c=>`<option value="${esc(c)}">Class ${esc(c)}</option>`).join('');$('#clsBox').hidden=false}
+  $('#clsSel').onchange=build;
+  {const qe=new URLSearchParams(location.search).get('exam');if(qe&&[...$('#exSel').options].some(o=>o.value===qe))$('#exSel').value=qe;}
+  $('#ctl').hidden=false;$('#exSel').onchange=build;$('#dl').onclick=download;build();
+})();
+</script>
+<script src="bridge.js" data-tool="rs"></script>
+</body>
+</html>

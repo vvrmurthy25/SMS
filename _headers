@@ -1,0 +1,13 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+/config.js
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/sms-core.js
+  Cache-Control: no-cache
+/sms-google.js
+  Cache-Control: no-cache

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#2E6B3F"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Smart Attendance Tracker – Smart School AI Tools</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+:root{
+  --bg:#F3F6F4;--card:#fff;--ink:#16202A;--muted:#52606D;--hair:#DDE5E0;--track:#E4EAE6;
+  --green:#15803D;--blue:#2563EB;--amber:#D97706;--red:#C62828;--teal:#0E7490;
+  --head:"Baloo Tammudu 2",system-ui,sans-serif;--body:"Hind Guntur","Noto Sans Telugu",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  box-sizing:border-box;padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#0E151B;--card:#16212A;--ink:#E8EEF2;--muted:#A6B3BE;--hair:#2A3944;--track:#2A3944;--green:#4ADE80;--blue:#7CA8FF;--amber:#FBBF24;--red:#F87171;--teal:#5EEAD4;color-scheme:dark}}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.home{display:block;background:#2E6B3F;color:#fff;text-decoration:none;font-weight:600;font-size:14.5px;padding:11px 16px;padding-top:calc(11px + env(safe-area-inset-top,0px))}
+.wrap{max-width:860px;margin:0 auto;padding:14px 12px 40px}
+h1{font:800 1.7rem/1.1 var(--head);margin:6px 0 2px}
+.sub{margin:0 0 12px;color:var(--muted);font-size:.95rem}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px}
+.ctl label{display:grid;gap:3px;font-size:.82rem;font-weight:700;color:var(--muted);flex:1 1 110px}
+select{min-height:42px;border:1px solid var(--hair);border-radius:10px;padding:4px 8px;background:var(--card);color:var(--ink);font:600 16px var(--body)}
+.pbtn{min-height:42px;border-radius:10px;border:1.5px solid var(--green);background:none;color:var(--green);font:700 .95rem var(--body);padding:4px 16px;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:18px;padding:14px 14px 16px;margin-bottom:14px;break-inside:avoid}
+.ct{display:flex;align-items:center;gap:9px;margin:0 0 10px;font:800 1.08rem/1.2 var(--head)}
+.ct i{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:.95rem;background:color-mix(in srgb,var(--c,var(--green)) 16%,transparent)}
+.note{color:var(--muted);font-size:.86rem;margin:6px 0 0}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+@media (min-width:640px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kpi{background:var(--card);border:1px solid var(--hair);border-radius:18px;padding:10px 12px;text-align:center}
+.kpi b{display:block;font:800 1.9rem/1.1 var(--head)}.kpi span{font-size:.84rem;color:var(--muted);font-weight:600}
+.row2{display:grid;gap:14px}@media (min-width:640px){.row2{grid-template-columns:1fr 1fr}}
+.ringbox{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center}
+.rg{width:150px;height:150px;flex:none}.rn{font:800 22px var(--head);fill:var(--ink)}.rs{font:600 8px var(--body);fill:var(--muted)}
+.legend{display:grid;gap:5px;font-size:.92rem;font-weight:600}.legend span{display:flex;align-items:center;gap:7px}
+.legend i{width:11px;height:11px;border-radius:50%;flex:none}.legend b{margin-left:auto;padding-left:14px}
+.gz-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+.gzc{text-align:center;border:1px solid var(--hair);border-radius:14px;padding:8px 4px 8px}
+.gzc.weak{border-color:var(--red)}.gzc.best{border-color:var(--green)}
+.gzc h4{margin:0;font:800 .95rem var(--head)}.gz{width:100%;max-width:110px}.gn{font:800 21px var(--head);fill:var(--ink)}
+.gzc small{display:block;color:var(--muted);font-size:.78rem;font-weight:600}
+.tag{display:inline-block;margin-top:3px;padding:1px 9px;border-radius:99px;font-size:.72rem;font-weight:800}
+.tag.f{background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}.tag.s{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.hb{display:grid;grid-template-columns:78px 1fr;gap:4px 8px;align-items:center;font-size:.9rem;font-weight:600;margin:5px 0}
+.hb .bar{display:flex;height:20px;border-radius:10px;overflow:hidden;background:var(--track)}
+.hb .bar span{display:grid;place-items:center;color:#fff;font-size:.72rem;font-weight:800;min-width:0}
+.stars{display:flex;gap:10px;align-items:flex-end;height:150px;padding-top:6px}
+.stars .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;height:100%;text-align:center;font-size:.8rem;font-weight:700;min-width:0}
+.stars .seg{display:grid;place-items:center;color:#fff;font-size:.74rem;font-weight:800;min-height:0}
+.stars .seg:first-child{border-radius:8px 8px 0 0}
+.stars .lbl{padding-top:4px;color:var(--muted)}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.chip{border-radius:14px;padding:10px 4px;background:color-mix(in srgb,var(--c) 12%,transparent)}
+.chip b{display:block;font:800 1.7rem/1.1 var(--head);color:var(--c)}.chip span{font-size:.8rem;font-weight:700;color:var(--ink)}
+.warn{border:1.5px solid var(--red);background:color-mix(in srgb,var(--red) 10%,transparent);color:var(--ink);border-radius:14px;padding:10px 12px;margin-top:12px;font-weight:700}
+.warn b{color:var(--red)}
+.ok{border:1.5px solid var(--green);background:color-mix(in srgb,var(--green) 10%,transparent);border-radius:14px;padding:10px 12px;margin-top:12px;font-weight:700}
+details{margin-top:6px}summary{cursor:pointer;color:var(--blue);font-weight:700;font-size:.9rem}
+details ul{margin:6px 0 0;padding-left:20px;font-size:.9rem;columns:2}
+.msg{border:1px solid var(--hair);background:var(--card);border-radius:14px;padding:14px;margin:10px 0}
+.msg a{color:var(--green);font-weight:800}
+svg text{font-family:var(--body)}
+.lg{display:flex;gap:14px;flex-wrap:wrap;font-size:.82rem;font-weight:700;margin-top:6px;color:var(--muted)}.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+@media print{.home,.ctl{display:none!important}body{background:#fff}.card,.kpi{box-shadow:none;break-inside:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+.hm{width:100%;border-collapse:separate;border-spacing:3px;font-size:.84rem;font-weight:700;min-width:360px}
+.hm th{font-weight:800;color:var(--muted);padding:4px 6px;text-align:center;white-space:nowrap;font-size:.78rem}
+.hm th.l{text-align:left;position:sticky;left:0;background:var(--card);z-index:1}
+.hm td{text-align:center;border-radius:8px;padding:8px 4px;color:#fff;min-width:44px}
+.hm td.e{background:var(--track);color:var(--muted)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.hb .bar span.t{color:#fff}
+.cl{display:grid;grid-template-columns:88px 1fr 54px;gap:6px 8px;align-items:center;font-size:.9rem;font-weight:700;margin:6px 0}
+.cl .bar{height:22px;border-radius:11px;background:var(--track);overflow:hidden}.cl .bar i{display:block;height:100%;border-radius:11px}
+.cl em{font-style:normal;text-align:right;color:var(--muted);font-size:.82rem}
+.cl .tag{margin:0 0 0 6px}
+.dl{margin-top:8px}.dl summary{font-weight:800;color:var(--ink);font-size:.95rem}
+.dl summary b{color:var(--red)}.dl li{padding:1px 0}
+.legend2{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:.84rem;font-weight:700;color:var(--muted)}.legend2 i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}
+.crit{border-color:#7F1D1D;background:color-mix(in srgb,#B91C1C 18%,transparent)}
+</style>
+</head>
+<body>
+<a class="home" href="index.html">← Smart School AI Tools (Home)</a>
+<main class="wrap">
+  <h1>Smart Attendance Tracker</h1>
+  <p class="sub" id="sub">Attendance of the whole school, from the marks sheet.</p>
+  <div class="ctl" id="ctl" hidden><label>Class<select id="cSel"></select></label>
+    <button class="pbtn" id="pr" type="button">🖨 Print / PDF</button>
+  </div>
+  <div class="msg" id="need" hidden>No marks sheet yet. <a href="index.html">Upload it on the Home page</a>, then open this page again.</div>
+  <div class="msg" id="bad" hidden></div>
+  <div id="out"></div>
+</main>
+<script src="ssat-sheet.js"></script>
+<script src="dash-lib.js"></script>
+<script>
+const TEAL=()=>'#0E7490';
+const clsList=()=>[...new Set(D.stu.map(s=>String(s.c||'')))].filter(Boolean).sort((a,b)=>(parseInt(a)||0)-(parseInt(b)||0));
+const secLabel=s=>String(s.c||'')+(s.sec?'-'+String(s.sec).toUpperCase():'');
+
+function build(){
+  const cf=$('#cSel').value,all=clsList(),cl=all.filter(c=>!cf||c===cf);
+  const rows=[];cl.forEach(c=>D.stu.filter(s=>String(s.c||'')===c).forEach(s=>{if(s.att&&s.att.tw>0)rows.push({s,c,p:s.att.ta/s.att.tw*100})}));
+  if(!rows.length){$('#out').innerHTML='<div class="msg">No attendance numbers were found. Fill the monthly attendance columns in the marks sheet and upload it again.</div>';return}
+  const crit=rows.filter(r=>r.p<50),warn=rows.filter(r=>r.p>=50&&r.p<75),ok=rows.length-crit.length-warn.length,avg=mean(rows.map(r=>r.p));
+  const school=(localStorage.getItem('ssat_school')||D.meta.school||'');
+  const mon={},order=[];
+  rows.forEach(r=>r.s.att.ms.forEach(x=>{if(!(x.wd>0)||!isN(x.at))return;(mon[r.c]||(mon[r.c]={}));if(!order.includes(x.m))order.push(x.m);const t=mon[r.c][x.m]||(mon[r.c][x.m]={a:0,w:0});t.a+=x.at;t.w+=x.wd}));
+  $('#sub').textContent=(school?school+' · ':'')+(cf?'Class '+cf:'All classes')+' · '+rows.length+' students with attendance recorded';
+  const out=[];
+  out.push(`<div class="kpis"><div class="kpi"><b style="color:${avg<75?RED:GREEN}">${avg.toFixed(1)}%</b><span>Average attendance</span></div>
+    <div class="kpi"><b>${rows.length}</b><span>Students</span></div>
+    <div class="kpi"><b style="color:${AMBER}">${warn.length}</b><span>Below 75%</span></div>
+    <div class="kpi"><b style="color:${RED}">${crit.length}</b><span>Below 50%</span></div></div>`);
+  /* circle: how many students in each band */
+  const C=263.89;let acc=0;const seg=[[ok,GREEN],[warn.length,AMBER],[crit.length,RED]].map(([n,c])=>{const len=C*n/rows.length,s=n?`<circle cx="50" cy="50" r="42" fill="none" stroke="${c}" stroke-width="15" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-acc}" transform="rotate(-90 50 50)"/>`:'';acc+=len;return s}).join('');
+  out.push(`<div class="row2"><section class="card"><h2 class="ct" style="--c:${TEAL()}"><i>🗓</i>Students by attendance</h2><div class="ringbox"><svg viewBox="0 0 100 100" class="rg"><circle cx="50" cy="50" r="42" fill="none" stroke="var(--track)" stroke-width="15"/>${seg}<text x="50" y="50" text-anchor="middle" class="rn">${rows.length}</text><text x="50" y="64" text-anchor="middle" class="rs">students</text></svg>
+    <div class="legend"><span><i style="background:${GREEN}"></i>75% and above<b>${ok}</b></span><span><i style="background:${AMBER}"></i>50% to 75%<b>${warn.length}</b></span><span><i style="background:${RED}"></i>Below 50%<b>${crit.length}</b></span></div></div></section>
+    <section class="card"><h2 class="ct" style="--c:${GREEN}"><i>🏫</i>Class-wise attendance</h2>${cl.map(c=>{const rs=rows.filter(r=>r.c===c);if(!rs.length)return'';const a=mean(rs.map(r=>r.p)),low=rs.filter(r=>r.p<75).length;
+      return`<div class="cl"><span>Class ${esc(c)}</span><div class="bar"><i style="width:${Math.max(a,3)}%;background:${a<75?RED:GREEN}"></i></div><em>${Math.round(a)}%${low?' · '+low:''}</em></div>`}).join('')}<p class="note">The small number after the percentage is how many students are below 75%.</p></section></div>`);
+  /* months */
+  const mAvg=order.map(m=>{let a=0,w=0;cl.forEach(c=>{const t=mon[c]&&mon[c][m];if(t){a+=t.a;w+=t.w}});return w?a/w*100:null});
+  if(order.length){
+    out.push(`<section class="card"><h2 class="ct" style="--c:${BLUE}"><i>📈</i>Month by month</h2>${lineChart(order,[{c:BLUE,v:mAvg}])}
+      <div class="scroll" style="margin-top:10px"><table class="hm"><tr><th class="l">Class</th>${order.map(m=>`<th>${esc(m)}</th>`).join('')}</tr>
+      ${cl.map(c=>`<tr><th class="l">${esc(c)}</th>${order.map(m=>{const t=mon[c]&&mon[c][m];if(!t)return'<td class="e">–</td>';const p=t.a/t.w*100;return`<td style="background:${p>=75?GREEN:p>=50?AMBER:RED}">${Math.round(p)}</td>`}).join('')}</tr>`).join('')}</table></div>
+      <div class="legend2"><span><i style="background:${GREEN}"></i>75% and above</span><span><i style="background:${AMBER}"></i>50% to 75%</span><span><i style="background:${RED}"></i>Below 50%</span></div></section>`)}
+  /* who */
+  const group=list=>{const g={};list.sort((a,b)=>a.p-b.p).forEach(r=>{const k=secLabel(r.s);(g[k]||(g[k]=[])).push(r)});
+    return Object.keys(g).sort((a,b)=>(parseInt(a)||0)-(parseInt(b)||0)||a.localeCompare(b)).map(k=>`<details class="dl"><summary>Class ${esc(k)} · <b>${g[k].length}</b></summary><ul>${g[k].map(r=>`<li>${esc((r.s.roll?r.s.roll+'. ':'')+r.s.name)} — <b>${Math.round(r.p)}%</b></li>`).join('')}</ul></details>`).join('')};
+  out.push(`<section class="card"><h2 class="ct" style="--c:${RED}"><i>⚠️</i>Needs attention</h2>
+    ${crit.length?`<div class="warn crit"><b>${crit.length}</b> ${crit.length===1?'student is':'students are'} below 50% attendance. Please meet the parents.${group(crit.slice())}</div>`:'<div class="ok">No student is below 50% attendance. 👍</div>'}
+    ${warn.length?`<div class="warn"><b>${warn.length}</b> ${warn.length===1?'student is':'students are'} between 50% and 75%.${group(warn.slice())}</div>`:'<div class="ok">No student is between 50% and 75%. 👍</div>'}
+    <p class="note">To message the parents of absent students, use <a href="https://badipilusthondhi.netlify.app" target="_blank" rel="noopener" style="color:var(--blue);font-weight:800">బడి పిలుస్తోంది</a>.</p></section>`);
+  $('#out').innerHTML=out.join('');
+}
+
+(async function init(){
+  const f=await idbGet('marks');if(!f){$('#need').hidden=false;return}
+  try{D=await SSAT.load(f.buf)}
+  catch(e){$('#bad').hidden=false;$('#bad').textContent='Could not read '+(f.name||'the file')+': '+(e.message||e);return}
+  
+  const cl=clsList();
+  $('#cSel').innerHTML='<option value="">All classes</option>'+cl.map(c=>`<option value="${esc(c)}">Class ${esc(c)}</option>`).join('');
+  const q=new URLSearchParams(location.search);if(q.get('cls')&&cl.includes(q.get('cls')))$('#cSel').value=q.get('cls');
+  $('#cSel').onchange=build;
+
+  $('#pr').onclick=()=>window.print();$('#ctl').hidden=false;build();
+})();
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parent Portal</title>
+<style>
+:root{--bg:#f2f5f9;--card:#fff;--ink:#17202b;--mute:#5b6674;--line:#dce3ea;--pri:#1f5fbf;--ok:#1d7a3e;--bad:#b3261e;--warn:#a15c00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Noto Sans Telugu","Segoe UI",Roboto,Arial,sans-serif}
+header{background:var(--pri);color:#fff;padding:14px 16px;font-weight:600;display:flex;align-items:center;gap:10px}
+header span{flex:1}
+header button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:8px;padding:4px 10px;font:inherit;font-size:14px}
+main{max-width:640px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+h1{font-size:21px;margin:0 0 6px} h2{font-size:18px;margin:0 0 10px}
+label{display:block;font-size:15px;color:var(--mute);margin:10px 0 4px}
+input{width:100%;padding:12px;font:inherit;font-size:19px;border:1px solid #b6c0cb;border-radius:10px}
+.btn{width:100%;padding:13px;font:inherit;font-weight:600;border:0;border-radius:10px;background:var(--pri);color:#fff;margin-top:14px;cursor:pointer}
+.btn.g{background:#fff;color:var(--pri);border:1px solid var(--pri)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.tile{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center}
+.tile .big{font-size:30px;font-weight:700;display:block}
+.tile .ic{font-size:28px}
+.mute{color:var(--mute);font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:16px}
+td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
+td.n,th.n{text-align:right}
+.pill{display:inline-block;padding:1px 9px;border-radius:10px;font-size:14px;background:#eef1f4}
+.ok{background:#e3f4e8;color:var(--ok)} .bad{background:#fde7e5;color:var(--bad)}
+.err{background:#fde7e5;color:#7d1a14;border:1px solid #f3b9b3;padding:10px 12px;border-radius:10px;margin-top:10px}
+.kids{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.kids button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--pri);background:#fff;color:var(--pri);font:inherit}
+.kids button.on{background:var(--pri);color:#fff}
+#busy{position:fixed;inset:0;background:rgba(255,255,255,.5);display:none;align-items:center;justify-content:center;font-size:18px}
+</style>
+</head>
+<body>
+<header><span id="hd">పిల్లల ప్రగతి · Parent Portal</span><button id="outBtn" style="display:none" onclick="logout()">బయటకు / Logout</button></header>
+<main id="m"><div class="card">Loading…</div></main>
+<div id="busy">దయచేసి ఆగండి… / Please wait…</div>
+<script>
+var TOKEN = null, KIDS = [], CUR = null;
+function $(i){ return document.getElementById(i); }
+function e(s){ return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function store(k, v){ try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (x) {} }
+function load(k){ try { return localStorage.getItem(k); } catch (x) { return null; } }
+function api(a, p){
+  return new Promise(function(res, rej){
+    $('busy').style.display = 'flex';
+    google.script.run.withSuccessHandler(function(r){ $('busy').style.display = 'none'; if (r && r.ok) res(r.data); else rej(new Error(r && r.error || 'Error')); })
+      .withFailureHandler(function(x){ $('busy').style.display = 'none'; rej(x); }).parentApi(a, p || {});
+  });
+}
+var MSG = {
+  WRONG: 'మొబైల్ నంబర్ లేదా పాస్‌వర్డ్ సరిపోలేదు. / Mobile number or password did not match.',
+  LOCKED: 'చాలా తప్పు ప్రయత్నాలు. 15 నిమిషాల తర్వాత ప్రయత్నించండి. / Too many tries. Try after 15 minutes.',
+  LOGIN: 'మళ్ళీ లాగిన్ అవ్వండి. / Please log in again.',
+  MUST_CHANGE: 'ముందు కొత్త పాస్‌వర్డ్ పెట్టుకోండి. / Set a new password first.',
+  NOT_SETUP: 'ఈ పేజీ ఇంకా సిద్ధం కాలేదు. HM ను సంప్రదించండి. / Not set up yet. Contact the HM.'
+};
+function errText(x){ var m = x && x.message ? x.message : String(x); return MSG[m] || m; }
+function showErr(id, x){ $(id).innerHTML = '<div class="err">' + e(errText(x)) + '</div>'; }
+
+function start(){
+  api('state').then(function(s){
+    if (!s.setup) return setupScreen();
+    TOKEN = load('smsParentTok');
+    if (TOKEN) openChild(null, true); else loginScreen();
+  }).catch(function(x){ $('m').innerHTML = '<div class="card">' + e(errText(x)) + '</div>'; });
+}
+function setupScreen(){
+  $('m').innerHTML = '<div class="card"><h1>HM: one-time setup</h1><p class="mute">Paste the setup code from the main app (Parent Portal screen). Only the HM account that owns this page can do this.</p><label>Setup code</label><input id="code"><button class="btn" onclick="doSetup()">Save</button><div id="er"></div></div>';
+}
+function doSetup(){ api('setup', { code: $('code').value }).then(function(r){ $('m').innerHTML = '<div class="card"><h1>Ready ✔</h1><p>' + e(r.school) + '</p><p class="mute">Now copy this page\'s link (the web-app URL) into the main app → Parent Portal → Save link.</p></div>'; }).catch(function(x){ showErr('er', x); }); }
+
+function loginScreen(){
+  $('outBtn').style.display = 'none';
+  $('m').innerHTML = '<div class="card"><h1>లాగిన్ / Login</h1><p class="mute">స్కూల్‌లో ఇచ్చిన తల్లి/తండ్రి మొబైల్ నంబర్. మొదటిసారి పాస్‌వర్డ్ కూడా అదే నంబర్.<br>Parent mobile number given at school. First time, the password is the same number.</p>' +
+    '<label>మొబైల్ నంబర్ / Mobile number</label><input id="mob" inputmode="numeric" maxlength="10" autocomplete="username">' +
+    '<label>పాస్‌వర్డ్ / Password</label><input id="pw" type="password" autocomplete="current-password">' +
+    '<button class="btn" onclick="doLogin()">లాగిన్ / Login</button><div id="er"></div>' +
+    '<p class="mute" style="margin-top:14px">పాస్‌వర్డ్ మరచిపోతే క్లాస్ టీచర్‌కు చెప్పండి. / Forgot password? Tell the class teacher.</p></div>';
+}
+function doLogin(){
+  api('login', { mobile: $('mob').value, password: $('pw').value }).then(function(r){
+    TOKEN = r.token; KIDS = r.children; store('smsParentTok', TOKEN);
+    if (r.mustChange) return changeScreen(); openChild(null);
+  }).catch(function(x){ showErr('er', x); });
+}
+function changeScreen(){
+  $('m').innerHTML = '<div class="card"><h1>ఇది మీ బిడ్డేనా? / Is this your child?</h1>' + KIDS.map(function(k){ return '<p><b>' + e(k.name) + '</b> · ' + e(k.cls) + '</p>'; }).join('') +
+    '<p class="mute">కాకపోతే లాగిన్ చేయకండి, స్కూల్‌కు చెప్పండి. / If not, stop and tell the school.</p></div>' +
+    '<div class="card"><h2>కొత్త పాస్‌వర్డ్ / New password</h2><p class="mute">కనీసం 6 అక్షరాలు. మొబైల్ నంబర్ కాకూడదు. / At least 6 characters, not the mobile number.</p>' +
+    '<label>కొత్త పాస్‌వర్డ్ / New password</label><input id="p1" type="password" autocomplete="new-password"><label>మళ్ళీ / Again</label><input id="p2" type="password" autocomplete="new-password">' +
+    '<button class="btn" onclick="doChange()">సేవ్ / Save</button><div id="er"></div></div>';
+}
+function doChange(){
+  if ($('p1').value !== $('p2').value){ showErr('er', new Error('రెండూ ఒకటి కాదు. / The two do not match.')); return; }
+  api('setPassword', { token: TOKEN, newPassword: $('p1').value }).then(function(){ openChild(null); }).catch(function(x){ showErr('er', x); });
+}
+function openChild(sid, quiet){
+  api('view', { token: TOKEN, sid: sid }).then(render).catch(function(x){
+    var m = x && x.message;
+    if (m === 'MUST_CHANGE' && KIDS.length) return changeScreen();
+    store('smsParentTok', null); TOKEN = null; loginScreen(); if (!quiet) showErr('er', x);
+  });
+}
+function logout(){ api('logout', { token: TOKEN }).catch(function(){}); store('smsParentTok', null); TOKEN = null; loginScreen(); }
+var MON = ['జన/Jan','ఫిబ్ర/Feb','మార్చి/Mar','ఏప్రి/Apr','మే/May','జూన్/Jun','జూలై/Jul','ఆగ/Aug','సెప్టెం/Sep','అక్టో/Oct','నవం/Nov','డిసెం/Dec'];
+function mon(m){ return MON[Number(m.slice(5, 7)) - 1] + ' ' + m.slice(0, 4); }
+var TYPE = { Holiday: 'సెలవు / Holiday', Exam: 'పరీక్ష / Exam', PTM: 'తల్లిదండ్రుల సమావేశం / PTM', HalfDay: 'ఒంటిపూట / Half day' };
+function render(d){
+  KIDS = d.children; CUR = d.child.sid;
+  $('outBtn').style.display = '';
+  $('hd').textContent = d.school || 'Parent Portal';
+  var a = d.attendance, h = '';
+  if (KIDS.length > 1) h += '<div class="kids">' + KIDS.map(function(k){ return '<button class="' + (k.sid === CUR ? 'on' : '') + '" onclick="openChild(\'' + e(k.sid) + '\')">' + e(k.name.split(' ').slice(-1)[0] || k.name) + '<br><small>' + e(k.cls) + '</small></button>'; }).join('') + '</div>';
+  h += '<div class="card">' + (d.photo ? '<img src="' + d.photo + '" style="float:right;width:64px;height:80px;object-fit:cover;border-radius:8px;margin-left:10px">' : '') + '<h1>' + e(d.child.name) + '</h1><div class="mute">తరగతి / Class ' + e(d.child.cls) + (d.child.roll ? ' · రోల్ / Roll ' + e(d.child.roll) : '') + (d.child.classTeacher ? '<br>క్లాస్ టీచర్ / Class teacher: ' + e(d.child.classTeacher) : '') + '</div></div>';
+  var last = d.exams.length ? d.exams[d.exams.length - 1] : null;
+  h += '<div class="tiles"><div class="tile"><span class="ic">📅</span><span class="big">' + (a.pct === null ? '–' : a.pct + '%') + '</span>హాజరు / Attendance</div>' +
+    '<div class="tile"><span class="ic">📝</span><span class="big">' + (last ? e(last.grade) : '–') + '</span>' + (last ? e(last.name) + ' గ్రేడ్ / Grade' : 'మార్కులు / Marks') + '</div></div>';
+  (d.notices || []).forEach(function(n){ h += '<div class="card" style="border-color:#f0d3a6;background:#fffaf0"><h2>📢 ' + e(n.title) + '</h2><div style="white-space:pre-wrap">' + e(n.text) + '</div><div class="mute">' + e(n.date) + '</div></div>'; });
+  if (d.fees) h += '<div class="card"><h2>ఫీజు / Fees <span class="pill ' + (d.fees.balance ? 'bad' : 'ok') + '">బాకీ / Due ₹' + d.fees.balance + '</span></h2><div class="mute">మొత్తం / Total ₹' + d.fees.total + ' · కట్టినది / Paid ₹' + d.fees.paid + '</div>' + (d.fees.receipts.length ? '<table>' + d.fees.receipts.map(function(r){ return '<tr><td>' + e(r.no) + '</td><td>' + e(r.date) + '</td><td class="n">₹' + r.amount + '</td></tr>'; }).join('') + '</table>' : '') + '</div>';
+  d.exams.slice().reverse().forEach(function(x){
+    h += '<div class="card"><h2>' + e(x.name) + ' <span class="pill">' + x.total + '/' + x.max + ' · ' + x.pct + '% · ' + e(x.grade) + '</span>' + (x.result === 'PASS' ? ' <span class="pill ok">PASS</span>' : x.result === 'FAIL' ? ' <span class="pill bad">FAIL</span>' : '') + '</h2><table><tr><th>సబ్జెక్టు / Subject</th><th class="n">మార్కులు / Marks</th><th class="n">గ్రేడ్ / Grade</th></tr>' +
+      x.subjects.map(function(s){ return '<tr><td>' + e(s.subject) + '</td><td class="n">' + e(s.marks) + '/' + s.max + '</td><td class="n">' + e(s.grade) + '</td></tr>'; }).join('') + '</table></div>';
+  });
+  if (!d.exams.length) h += '<div class="card mute">మార్కులు ఇంకా రాలేదు. / No marks yet.</div>';
+  if (a.months.length) h += '<div class="card"><h2>నెలవారీ హాజరు / Monthly attendance</h2><table><tr><th>నెల / Month</th><th class="n">హాజరు / Present</th><th class="n">%</th></tr>' +
+    a.months.map(function(m){ var p = m.w ? Math.round(m.p / m.w * 100) : 0; return '<tr><td>' + mon(m.month) + '</td><td class="n">' + m.p + '/' + m.w + '</td><td class="n"><span class="pill ' + (p >= 75 ? 'ok' : 'bad') + '">' + p + '%</span></td></tr>'; }).join('') + '</table></div>';
+  if (d.calendar.length) h += '<div class="card"><h2>రాబోయేవి / Coming up</h2><table>' + d.calendar.map(function(c){ return '<tr><td>' + e(c.from) + (c.to && c.to !== c.from ? ' – ' + e(c.to) : '') + '</td><td>' + e(TYPE[c.type] || c.type) + '<br><span class="mute">' + e(c.title) + '</span></td></tr>'; }).join('') + '</table></div>';
+  $('m').innerHTML = h;
+}
+start();
+</script>
+</body>
+</html>

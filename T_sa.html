@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="te"><head>
+<!--SMS_TOOL_DATA-->
+<script>
+/* School Management System → tools: the marks workbook is made here from the school's own data. */
+(function () {
+  // the whole website is in English: report cards and analyses too
+  try { localStorage.setItem('ssat_rlang', 'en'); localStorage.setItem('ssat_lang', 'en'); } catch (e) {}
+  window.__RL = 'en';
+  var T = window.SMS_TOOL || (function () { try { var s = localStorage.getItem('sms4:tool'); if (s) { sessionStorage.setItem('sms4:tool', s); localStorage.removeItem('sms4:tool'); } s = s || sessionStorage.getItem('sms4:tool'); return s ? (window.SMS_TOOL = JSON.parse(s)) : null; } catch (e) { return null; } })() || { tabs: [] };
+  try {
+    if (T.school) { localStorage.setItem('ssat_school', T.school); localStorage.setItem('school', T.school); }
+    if (T.address) localStorage.setItem('ssat_addr', T.address);
+  } catch (e) {}
+  var ready = new Promise(function (res, rej) {
+    function go() {
+      try {
+        if (!T.tabs || !T.tabs.length) { res(null); return; }
+        var wb = XLSX.utils.book_new();
+        T.tabs.forEach(function (t) { XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(t.aoa), t.name); });
+        var buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        res({ buf: buf, name: 'SMS_marks_' + (T.year || '') + '.xlsx' });
+      } catch (e) { rej(e); }
+    }
+    if (window.XLSX) go();
+    else {
+      var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+      s.onload = go; s.onerror = function () { rej(new Error('The Excel library did not load. Check the internet and reload.')); };
+      document.head.appendChild(s);
+    }
+  });
+  window.SMS_READY = ready;
+  window.SMS_PRELOAD_PDF = /^(rc|dpc|rs|sa)$/.test(T.tool || '');
+  window.smsGet = function (key) { return key === 'marks' ? ready.catch(function () { return null; }) : Promise.resolve(null); };
+})();
+</script><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><script>if(!/[#&?]d=/.test(location.hash+"&"+location.search))document.documentElement.classList.add("ssat-one")</script><style>.ssat-one #setup>.panel:first-child,.ssat-one #setp,.ssat-one #dz,.ssat-one #file,.ssat-one #dz~div:not(#err):not(#ok),.ssat-one .lsw{display:none!important}</style>
+<meta name="theme-color" content="#2E6B3F"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Smart School">
+<title>Subject Analysis</title>
+<meta name="description" content="Subject-wise analysis from marks Excel, in two A4 pages">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Telugu:wght@400;500;600;700&family=Baloo+2:wght@600;700;800&family=Baloo+Tammudu+2:wght@600;700;800&family=Hind:wght@400;500;600;700&family=Hind+Guntur:wght@400;500;600;700&family=Noto+Sans:wght@400;600;700;800&family=Noto+Sans+Telugu:wght@400;600;700;800&display=swap">
+<style>
+:root{--bg:#eceff5;--fg:#18213a;--mu:#5a6480;--pn:#ffffff;--bd:#d3d9e6;--ink:#1c2850;--fld:#f7f8fb;
+ box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121725;--fg:#e6e9f2;--mu:#9aa3bd;--pn:#1b2234;--bd:#2e3852;--ink:#c9d3f5;--fld:#151b2b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121725;--fg:#e6e9f2;--mu:#9aa3bd;--pn:#1b2234;--bd:#2e3852;--ink:#c9d3f5;--fld:#151b2b;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:'Noto Sans Telugu','Noto Sans',system-ui,sans-serif;line-height:1.5}
+button,input{font:inherit}
+.wrap{max-width:860px;margin:0 auto;padding:18px 14px 40px}
+.top{display:flex;gap:14px;align-items:flex-end;margin:6px 2px 18px}
+.top h1{margin:0;font-family:'Ramabhadra','Noto Sans Telugu',sans-serif;font-weight:400;font-size:clamp(30px,8vw,46px);line-height:1.05;color:var(--ink)}
+.top p{margin:4px 0 0;color:var(--mu);font-size:14px}
+.box{background:var(--pn);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
+.box h2{margin:0 0 12px;font-size:17px;display:flex;gap:10px;align-items:center}
+.box h2 i{font-style:normal;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--pn);display:grid;place-items:center;font-size:14px;flex:none}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g .w{grid-column:1/-1}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu);font-weight:600}
+label.f input{border:1px solid var(--bd);background:var(--fld);color:var(--fg);border-radius:9px;padding:10px 11px;font-size:15px;font-weight:500;min-width:0}
+label.f input:focus-visible,button:focus-visible{outline:3px solid #f2b632;outline-offset:2px}
+.lg{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lg img{width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--bd)}
+.btn{border:0;border-radius:10px;padding:10px 15px;font-weight:700;cursor:pointer;background:var(--ink);color:var(--pn)}
+.btn.s{background:transparent;color:var(--ink);border:1px solid var(--bd)}
+.btn:disabled{opacity:.5;cursor:wait}
+details{margin-top:12px;font-size:14px}
+details summary{cursor:pointer;color:var(--mu);font-weight:600}
+.dz{border:2px dashed var(--bd);border-radius:12px;padding:22px 14px;text-align:center;cursor:pointer;display:block}
+.dz.over{border-color:var(--ink);background:var(--fld)}
+.dz b{display:block;font-size:16px;color:var(--ink)}
+.dz span{color:var(--mu);font-size:13px}
+#ok{margin:10px 0 0;color:#1d8a4e;font-weight:600;font-size:14px}
+#err{display:none;margin:10px 0 0;color:#c0392b;font-weight:600;font-size:14px}
+.subs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.st{--c:#444;position:relative;text-align:left;border:0;border-radius:6px 12px 12px 6px;padding:14px 12px 12px 22px;min-height:112px;cursor:pointer;color:#fff;background:var(--c);box-shadow:0 3px 0 rgba(0,0,0,.18);display:flex;flex-direction:column;justify-content:space-between;transition:transform .12s}
+.st::before{content:"";position:absolute;left:0;top:0;bottom:0;width:11px;border-radius:6px 0 0 6px;background:repeating-linear-gradient(180deg,rgba(0,0,0,.28) 0 6px,rgba(255,255,255,.18) 6px 9px)}
+.st b{font-family:'Ramabhadra','Noto Sans Telugu',sans-serif;font-weight:400;font-size:20px;line-height:1.15;overflow-wrap:anywhere}
+.st small{display:block;opacity:.85;font-size:12.5px}
+.st em{font-style:normal;font-size:12.5px;background:rgba(255,255,255,.2);border-radius:99px;padding:2px 8px;align-self:flex-start;margin-top:8px}
+.st:active{transform:translateY(2px)}
+.st[aria-pressed="true"]{outline:3px solid var(--fg);outline-offset:2px}
+.st:disabled{filter:grayscale(1);opacity:.45;cursor:not-allowed}
+.empty{color:var(--mu);font-size:14px;margin:0}
+.all{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+#prev{margin-top:6px}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--bg);padding:10px 0}
+.bar h3{margin:0;flex:1;font-size:16px;min-width:140px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+#pvw{overflow-x:auto}
+#pv{zoom:var(--z,1)}
+/* ---------- A4 report pages ---------- */
+.pg{--fs:11px;--c:#333;--cl:#f3f3f3;font-size:var(--fs);width:210mm;height:296mm;background:#fff;color:#1a2140;margin:0 auto 16px;padding:9mm 11mm 9mm 13mm;overflow:hidden;display:flex;flex-direction:column;gap:1.05em;box-shadow:0 2px 14px rgba(0,0,0,.22);page-break-after:always;break-after:page;position:relative;font-family:'Noto Sans Telugu','Noto Sans',sans-serif;line-height:1.4;font-weight:700;color:#0f1530;-webkit-font-smoothing:antialiased}
+.pg:last-child{page-break-after:auto;break-after:auto}
+.pg>*{flex:none}
+.pg::after{content:"";position:absolute;left:0;top:0;bottom:0;width:4.5mm;background:var(--c)}
+.hd::before{content:"";position:absolute;left:0;right:0;top:0;height:1.6mm;background:linear-gradient(90deg,#b3264f 0 14.3%,#cf6a0a 14.3% 28.6%,#2453c4 28.6% 42.9%,#1d8a4e 42.9% 57.1%,#6a3fb5 57.1% 71.4%,#0d8580 71.4% 85.7%,#8a5528 85.7%)}
+.hd-unused{width:19mm;height:19mm;object-fit:cover;border-radius:50%;border:.7mm solid #fff;box-shadow:0 0 0 .5mm #1d2f7a;flex:none}
+.hd .hx{min-width:0}
+.hd{text-align:center;padding:3mm 4mm 3.2mm;border-radius:2.5mm;background:#fff6ea;border:.35mm solid #f3d9b5;position:relative;overflow:hidden}
+.hd h1{margin:1.2mm 0 0;font-family:'Baloo Tammudu 2','Noto Sans Telugu',sans-serif;font-weight:800;font-size:30px;line-height:1.3;color:#a3123a;text-shadow:.45px 0 0 #a3123a,-.45px 0 0 #a3123a,0 .45px 0 #a3123a;letter-spacing:.2px;overflow-wrap:anywhere}
+.hd p{margin:1mm 0 0;font-family:'Baloo Tammudu 2','Noto Sans Telugu',sans-serif;font-size:20px;font-weight:800;line-height:1.3;color:#1d2f7a;text-shadow:.35px 0 0 #1d2f7a,-.35px 0 0 #1d2f7a,0 .35px 0 #1d2f7a}
+.ti{display:flex;align-items:stretch;border-radius:2mm;overflow:hidden;background:var(--c);color:#fff}
+.ti .tn{padding:.55em 1.1em .65em;flex:1;min-width:0}
+.ti .tl{font-size:.95em;font-weight:700;opacity:.9}
+.ti .tb{font-family:'Ramabhadra','Noto Sans Telugu',sans-serif;font-size:3em;line-height:1.05;margin-top:.1em}
+.ti .te{font-size:1.05em;font-weight:700;opacity:.9}
+.ti .tf{background:rgba(0,0,0,.16);padding:.7em 1.1em;display:flex;flex-direction:column;justify-content:center;gap:.25em;font-size:.95em;font-weight:700;min-width:38%}
+.ti .tf b{font-weight:800}
+.sec h4{margin:0 0 .55em;font-size:1.22em;font-weight:800;color:var(--c);display:flex;align-items:baseline;gap:.5em;border-bottom:.3mm solid var(--cl);padding-bottom:.2em}
+.sec h4 small{font-size:.72em;color:#3a4362;font-weight:700}
+.dash{background:linear-gradient(180deg,var(--cl),#fff 70%);border-radius:2.5mm;padding:.9em 1em 1em}
+.rings{display:flex;justify-content:space-evenly;align-items:center;gap:.4em}
+.rg{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
+.rgc{position:relative;width:var(--rs,40mm);height:var(--rs,40mm)}
+.rgc canvas{width:100%;height:100%;display:block}
+.rgc .ctr{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.rgc .ctr b{font-size:calc(var(--rs,40mm)*.2);font-weight:800;color:#1a2140}
+.rgc .ctr span{font-size:calc(var(--rs,40mm)*.085);font-weight:700;color:#3a4362}
+.rg .en{white-space:nowrap;font-weight:800;font-size:1.25em;margin-top:.25em;color:#fff;background:var(--c);border-radius:99px;padding:0 .9em}
+.rg .sm{font-size:.92em;color:#3a4362;font-weight:700;margin-top:.15em}
+.mvc .dl{padding:.1em .35em;font-size:.85em}.mvc{display:flex;flex-direction:column;align-items:center;gap:.35em;font-size:.92em;font-weight:700;color:#3a4362;text-align:center}
+.mvc .ar{font-size:2em;line-height:1;color:var(--c)}
+.dl{font-weight:800;font-size:1em;padding:.15em .6em;border-radius:99px;white-space:nowrap}
+.dl.u{background:#e3f5ea;color:#167443}.dl.d{background:#fde7e5;color:#b03024}.dl.z{background:#eef0f5;color:#3a4362}
+.lgd{display:flex;justify-content:center;gap:1.1em;flex-wrap:wrap;font-size:.9em;color:#3a4362;font-weight:700;margin-top:.7em}
+.lgd span::before{content:"";display:inline-block;width:.85em;height:.85em;border-radius:50%;margin-right:.3em;vertical-align:-.05em;background:var(--g)}
+.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:.6em;margin-top:.9em}
+.kp div{background:#fff;border-radius:1.6mm;padding:.45em .7em;border:.3mm solid var(--cl);border-left:1.2mm solid var(--c)}
+.kp b{display:block;font-size:1.5em;font-weight:800;color:#1a2140;line-height:1.15}
+.kp b small{font-size:.6em}
+.kp span{font-size:.88em;color:#2e3654;font-weight:700}
+.gt{width:100%;border-collapse:collapse;font-size:.92em;text-align:center}
+.gt th,.gt td{border:.25mm solid #dde1ec;padding:.18em .2em}
+.gt th{background:#f2f4f9;font-weight:800}
+.gt th.f{background:#fde7e5;color:#b03024}
+.gt td:first-child,.gt th:first-child{text-align:left;font-weight:800;padding-left:.5em}
+.gA{background:#1d8f50}.gB{background:#2f74d0}.gC{background:#e8a20c}.gD1{background:#e46a1e}.gD2{background:#cf3a3a}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.1em}
+.lst{border-radius:2mm;padding:.6em .7em .7em;border:.35mm solid}
+.lst.sh{background:#fffaf0;border-color:#f1d79a}.lst.rs{background:#f4fbf6;border-color:#bfe3cb}
+.lst h5{margin:0 0 .45em;font-size:1.15em;font-weight:800;display:flex;align-items:baseline;gap:.4em;flex-wrap:wrap}
+.lst.sh h5{color:#9a6a00}.lst.rs h5{color:#167443}
+.lst h5 small{font-size:.72em;color:#3a4362;font-weight:700}
+.row{display:flex;align-items:center;gap:.45em;padding:.16em .3em;border-radius:1mm;font-weight:700}
+.row:nth-child(odd){background:rgba(255,255,255,.75)}
+.row .no{flex:none;width:1.5em;height:1.5em;border-radius:50%;display:grid;place-items:center;font-size:.78em;font-weight:800;color:#fff;background:#9aa1b5}
+.lst.sh .row:nth-of-type(1) .no{background:#d4a017}.lst.sh .row:nth-of-type(2) .no{background:#9aa4b5}.lst.sh .row:nth-of-type(3) .no{background:#c07a3d}
+.row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.93em}
+.row .gr{font-size:.8em;font-weight:800;color:#fff;border-radius:.8mm;padding:0 .35em}
+.row .mk{font-size:.9em;color:#3a4362;font-weight:800;min-width:2.6em;text-align:right}
+.row.fl{background:#fde9e7!important}
+.row.fl .nm{color:#b03024}
+.more{margin:.45em 0 0;font-size:.88em;font-weight:700;color:#3a4362}
+.note{font-size:.9em;color:#2e3654;font-weight:700;margin:.4em 0 0}
+.ab{font-size:.9em;color:#2e3654;font-weight:700}
+.ph{display:flex;justify-content:space-between;align-items:center;font-weight:700;color:#2e3654;font-size:.95em;border-bottom:.35mm solid #c9cfdf;padding-bottom:.4em}
+.ph b{color:var(--c);font-weight:800;font-size:1.2em}
+.mv{display:flex;height:2.2em;border-radius:1mm;overflow:hidden;margin-bottom:.8em;font-weight:800;font-size:.92em}
+.mv i{display:flex;align-items:center;justify-content:center;font-style:normal;color:#fff;white-space:nowrap;overflow:hidden}
+.chg h5{margin:0 0 .4em;font-size:1.1em;font-weight:800}
+.chg.up h5{color:#167443}.chg.dn h5{color:#b03024}
+.cr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.1em .6em;padding:.3em 0;border-bottom:.2mm solid #eceef4}
+.cr .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cr .ft{font-size:.88em;font-weight:700;color:#3a4362;white-space:nowrap}
+.cr .br{grid-column:1/-1;display:flex;align-items:center;gap:.4em}
+.cr .br i{display:block;height:.75em;border-radius:99px;flex:none}
+.cr .br b,.cr .br .ft{white-space:nowrap}
+.cr .br .ft{margin-left:auto}
+.chg.up .br i{background:linear-gradient(90deg,#9fd8b4,#1d8f50)}.chg.dn .br i{background:linear-gradient(90deg,#f1aaa2,#cf3a3a)}
+.cr .br b{font-size:.95em;font-weight:800}
+.chg.up .br b{color:#167443}.chg.dn .br b{color:#b03024}
+.tip{margin:.55em 0 0;padding:.45em .7em .45em 1.6em;border-radius:1.4mm;font-size:.88em;font-weight:700;color:#33405f}
+.chg.up .tip{background:#eaf7ef}.chg.dn .tip{background:#fdf0ee}
+.tip li{margin:.1em 0}
+.bp{display:grid;grid-template-columns:1fr 1fr;gap:.25em 1.2em}
+.bpr{display:grid;grid-template-columns:minmax(0,1fr) 9em;gap:.5em;align-items:center;font-size:.9em;font-weight:700}
+.bpr .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bpr .bb{display:flex;align-items:center;gap:.3em}
+.bpr .bb i{display:block;height:1em;border-radius:.5mm;background:var(--c);opacity:.35}
+.bpr.hot .bb i{opacity:1}
+.bpr.hot .nm{font-weight:800;color:#1a2140}
+.bpr .bb span{font-weight:800;font-size:.95em;white-space:nowrap}
+.sub{font-weight:800;font-size:1em;margin:.8em 0 .35em;color:#1a2140}
+.ez{margin:0;padding-left:1.3em;font-weight:700;font-size:.92em}
+.ez li{margin:.12em 0}
+.wk{display:grid;grid-template-columns:repeat(4,1fr);gap:.5em}
+.wk div{border:.3mm solid var(--cl);border-top:1.2mm solid var(--c);border-radius:1.2mm;padding:.35em .5em;font-size:.88em;font-weight:700}
+.wk b{display:block;color:var(--c);font-weight:800;font-size:1.05em}
+.msn{margin-top:.9em;border:.4mm solid var(--c);border-radius:2mm;overflow:hidden;background:var(--cl)}
+.msn .mh{background:var(--c);color:#fff;font-weight:800;font-size:1.15em;padding:.35em .8em}
+.msn ol{margin:.5em 0 .3em;padding-left:2.2em;font-weight:700}
+.msn li{margin:.18em 0}
+.msn p{margin:0 .8em .55em;font-weight:800;color:#167443}
+.sig{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:2em;font-size:.95em;font-weight:700;color:#3a4362;padding-top:2.2em}
+.sig div{border-top:.3mm solid #6a7190;padding-top:.3em;min-width:32%;text-align:center}
+.sig small{font-weight:700;color:#2e3654;font-size:.85em}
+.tg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.5em}
+.tile{background:#fff;border:.3mm solid #e2e5ee;border-top:1.3mm solid var(--g);border-radius:1.6mm;padding:.35em .45em .45em;display:flex;flex-direction:column;gap:.25em;box-shadow:0 .4mm 1mm rgba(20,30,70,.12)}
+.tile .tt{display:flex;align-items:center;gap:.35em}
+.tile .no{width:1.6em;height:1.6em;border-radius:50%;display:grid;place-items:center;font-size:.8em;font-weight:800;color:#fff;background:#8a92a8;flex:none}
+.tile .gr{font-size:.82em;font-weight:800;color:#fff;border-radius:.8mm;padding:0 .4em;background:var(--g)}
+.tile .mk{margin-left:auto;font-size:1.15em;font-weight:800;color:#0f1530}
+.tile .mk small{font-size:.65em;color:#3a4362}
+.tile .nm{font-size:.86em;font-weight:800;line-height:1.25;height:2.5em;overflow:hidden;overflow-wrap:anywhere;color:#0f1530}
+.tile .pb{height:.45em;border-radius:99px;background:#eceef4;overflow:hidden}
+.tile .pb i{display:block;height:100%;border-radius:99px;background:var(--g)}
+.lst.sh .tile:nth-child(1) .no{background:#d4a017}.lst.sh .tile:nth-child(2) .no{background:#9aa4b5}.lst.sh .tile:nth-child(3) .no{background:#c07a3d}
+.tile.fl{background:#fff1ef;border-color:#f3c3bc}
+.tile.fl .nm{color:#b03024}
+.cr{background:#fff;border:.3mm solid #e2e5ee!important;border-radius:1.6mm;padding:.35em .55em!important;margin-bottom:.4em;box-shadow:0 .4mm 1mm rgba(20,30,70,.1)}
+.chg.up .cr{border-left:1.3mm solid #1d8f50!important}.chg.dn .cr{border-left:1.3mm solid #cf3a3a!important}
+body.out #pv{zoom:1}
+body.out .pg{margin:0;box-shadow:none}
+@media print{
+ @page{size:A4;margin:0}
+ body{background:#fff}
+ .wrap>*:not(#prev),.bar,body::before{display:none!important}
+ .wrap{padding:0;max-width:none}
+ #pv{zoom:1}
+ .pg{margin:0;box-shadow:none;height:295.5mm}
+}
+@media (max-width:520px){.g{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){.st{transition:none}}
+</style><style>.clsw{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 12px;font-weight:700}
+.clsw .cbt{min-height:42px;padding:6px 16px;border-radius:99px;border:2px solid #1e3a8a;background:#fff;color:#1e3a8a;font:inherit;font-weight:800;cursor:pointer}
+.clsw .cbt[aria-pressed="true"]{background:#1e3a8a;color:#fff}</style><style id="ssat-inp">input,select,textarea{color:var(--ink,#18232E)!important;-webkit-text-fill-color:var(--ink,#18232E);font-size:16px;font-weight:600}input::placeholder,textarea::placeholder{color:var(--muted,#56636F)!important;-webkit-text-fill-color:var(--muted,#56636F);opacity:1;font-weight:500}select option{color:#18232E;background:#fff}.status{font-size:1rem}</style><style id="ssat-flat">/* clean look: no colour bands or boxes; dotted lines between items; colour only in bold text and buttons */
+a.ssat-home,.ssat-home{background:transparent!important;color:#14532D!important;font-weight:800!important;border-bottom:1.5px dotted rgba(110,125,140,.6)!important}
+@media (prefers-color-scheme: dark){a.ssat-home,.ssat-home{color:#8FD3A6!important}}
+.panel,#setup,.ctl,.box,.idcard,.loadbox{background:transparent!important;border:0!important;border-bottom:1.5px dotted rgba(110,125,140,.6)!important;border-radius:0!important;box-shadow:none!important;padding-left:2px!important;padding-right:2px!important}
+#dgL{background:transparent!important;border:0!important;box-shadow:none!important}
+#dgL>*{background:transparent!important;border:0!important;border-bottom:1.5px dotted rgba(110,125,140,.6)!important;border-radius:0!important;box-shadow:none!important}
+.tile{background:transparent!important;border:0!important;border-bottom:1.5px dotted rgba(110,125,140,.6)!important;border-radius:0!important;min-height:0!important;box-shadow:none!important}
+.tiles{gap:0!important}
+.subs .st{background:transparent!important;color:var(--c)!important;border:2px solid var(--c)!important;border-radius:10px!important;box-shadow:none!important;padding-left:14px!important;min-height:88px!important}
+.subs .st::before,.subs .st::after{display:none!important}
+.subs .st *{color:inherit}
+.subs .st em{background:transparent!important;border:1.5px solid var(--c)!important;color:var(--c)!important;font-weight:700}
+.subs .st[aria-pressed=true],.subs .st.on{background:var(--c)!important;color:#fff!important}
+.subs .st[aria-pressed=true] em,.subs .st.on em{color:#fff!important;border-color:#fff!important}
+
+#setup .bar,.wrap>.bar,#dutyRows>*,.roles,.rolegrid>*{background:transparent!important;border:0!important;border-bottom:1.5px dotted rgba(110,125,140,.6)!important;border-radius:0!important;box-shadow:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <header class="top"><div><h1>Subject Analysis</h1><p>Subject Analysis: a two-page analysis for every subject from the marks Excel file</p></div></header>
+
+ <section class="box">
+  <h2><i>1</i>School Details</h2>
+  <div class="g">
+   <label class="f w">School name<input id="sch" placeholder="e.g. Z.P.P. High School"></label>
+   <label class="f w">Address<input id="adr" placeholder="e.g. Gurajanapalli, Karapa Mandal, Kakinada district"></label>
+   <label class="f">Class<input id="cls" value="10th Class"></label>
+  </div>
+ </section>
+
+ <section class="box">
+  <h2><i>2</i>Upload Marks Excel</h2>
+  <label class="dz" id="dz" for="file"><b>📂 Choose Excel file</b><span>The same PROGRESS.xlsx used for the physical card and digital card</span></label>
+  <input id="file" type="file" accept=".xlsx,.xls,.csv" hidden>
+  <div style="margin-top:14px;border-top:1px solid var(--bd,#e2e8f0);padding-top:12px"><b>🔗 Paste Google Sheet Link</b>
+   <div style="color:var(--mu,#64748b);font-size:13px;margin-top:3px">Share the sheet as "Anyone with the link: Viewer", then paste the link here.</div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><input type="text" id="g_url" placeholder="Paste Google Sheet link here" style="flex:1;min-width:160px"><button class="btn s" id="g_go">Load</button></div></div>
+  <p id="ok"></p><p id="err"></p>
+ </section>
+
+ <section class="box">
+  <h2><i>3</i>Choose Subject</h2>
+  <div class="clsw" id="clsW" hidden></div><div class="subs" id="subs"><p class="empty">Subject buttons will appear here after you upload the Excel file.</p></div>
+  <div class="all" id="allW" hidden><button class="btn s" id="allPdf">⬇ All subjects in one PDF</button></div>
+ </section>
+
+ <section id="prev" hidden>
+  <div class="bar"><h3 id="pvT"></h3><button class="btn" id="dl">⬇ Download PDF</button><button class="btn s" id="pr">🖨 Print</button></div>
+  <div id="pvw"><div id="pv"></div></div>
+ </section>
+</div>
+<script>
+/* Smart School AI Tools — shared marks-sheet reader.
+   Reads the class-wise model sheets (Classes 1-5, 6-7, 8-9, 10) and older sheets.
+   Returns {stu, ex, meta} in the format every tool already uses. */
+(function () {
+  const cl = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  const isN = v => typeof v === 'number';
+  function mk(v) { if (typeof v === 'number') return v; const t = cl(v); if (/^(ab|a|absent)$/i.test(t)) return 'AB'; return t !== '' && !isNaN(t) ? +t : '-'; }
+  const gr = v => cl(v).toUpperCase() || '-';
+  const MON = /^(jan|feb|mar(?!k)|apr|may|jun|jul|aug|sep|oct|nov|dec|జన|ఫిబ్ర|మార్చి|ఏప్రి|మే|జూన్|జూలై|జులై|ఆగ|సెప్టె|అక్టో|నవం|డిసెం)/i;
+  const NOSUB = /^(grade|grades|grd|gr|gpa|%|percent(age)?|గ్రేడ్|గ్రేడు)\.?$/i;
+  // helper / combined columns that are NOT subjects
+  const SKIP = /^(fails?|key|ukey|failed\s*subjects?|att\s*%)$|ps\s*\+\s*bs|\(ps\s*\+\s*bs\)/i;
+  const SORD = [/tel|తెలుగు/i, /hin|హిందీ/i, /eng|ఇంగ్లీ|ఆంగ్ల/i, /mat|గణిత|లెక్క/i, /phy|^p\.?\s?s\b|భౌతిక/i, /bio|^b\.?\s?s\b|^n\.?\s?s\b|జీవ/i, /^g\.?\s?s\b|gen\.?\s*sci/i, /evs|environ/i, /soc|^s\.?\s?s\b|సాంఘిక/i, /sci|సైన్స్/i];
+  const sord = n => { const i = SORD.findIndex(r => r.test(String(n).trim())); return i < 0 ? 99 : i; };
+  const wdOf = v => { const m = cl(v).match(/(\d+)/); const n = m ? +m[1] : 0; return n > 0 && n <= 31 ? n : 0; };
+  const monName = v => cl(v).replace(/[\s\-:(\/]*\d+.*$/, '').replace(/[\s\-:(]+$/, '') || cl(v);
+  const maxOf = t => { const m = cl(t).match(/\(\s*\/\s*(\d+)/); return m ? +m[1] : 0; };
+  const subName = t => { let s = cl(t); for (let i = 0; i < 3; i++) s = s.replace(/\s*\([^)]*\)\s*$/, ''); return s.trim() || cl(t); };
+
+  function parse(rows) {
+    const h = rows.findIndex(r => r && r.some(c => /student\s*name/i.test(cl(c))));
+    if (h < 0) throw new Error('Required column "STUDENT NAME" was not found. Check that the header rows are intact.');
+    const r0 = rows[h], r1 = rows[h + 1] || [];
+    const col = re => r0.findIndex(c => re.test(cl(c)));
+    const cN = col(/student\s*name/i), cK = col(/^(class|cls|std|standard|తరగతి)\.?$/i), cS = col(/^(section|sec)\.?$/i), cC = cK >= 0 ? cS : col(/section|class/i), cR = col(/^s\.?\s*no|roll/i), cF = col(/father/i), cG = col(/gender|sex/i),
+      cA = (re => { let i = col(re); if (i < 0) i = r1.findIndex(c => re.test(cl(c))); return i; })(/child\s*[_\-.]?\s*(id|info|no)|childid|apaa?r|అపార|చైల్డ్|student\s*id|^pen(\s*no)?$|^uid/i),
+      cP = col(/phone|mobile|cell|whats|ఫోన్/i), cD = col(/^dob|date\s*of\s*birth/i);
+    const isData = r => r && cl(r[cN]) !== '' && !/student\s*name/i.test(cl(r[cN])) && (cR < 0 || cl(r[cR]) !== '' && !isNaN(cl(r[cR])));
+    const hd = isData(rows[h + 2]) ? 2 : 3, r2 = hd === 3 ? (rows[h + 2] || []) : [];
+    // model sheets: one row with each month's working days, typed once for all students
+    const wdRow = rows.slice(h + 1, h + 5).find(r => r && r.some(c => /working\s*days/i.test(cl(c)))) || [];
+    const W = Math.max(r0.length, r1.length, r2.length);
+    const b0 = Math.max(cN, cF, cG, col(/mother/i)), base = Math.max(b0, ...[cA, cP, cD, cC, cK].filter(x => x > b0 && x <= b0 + 5));
+    const AC = new Set(), am = []; [cA, cP, cD, cC, cK, cG].forEach(x => { if (x >= 0) AC.add(x); }); let atT = -1, atW = 0, atS = -1;
+    for (let i = base + 1; i < W; i++) {
+      const a0 = cl(r0[i]), a1 = cl(r1[i]);
+      if (/attend|హాజరు/i.test(a0)) { atS = i; atW = atW || wdOf(a0.replace(/attend\S*/i, '')); }
+      const lab = MON.test(a1) ? a1 : MON.test(a0) ? a0 : ''; if (!lab) continue;
+      const wd = wdOf(lab) || wdOf(wdRow[i]) || (lab === a0 ? wdOf(r1[i]) || wdOf(r2[i]) : wdOf(r2[i]));
+      am.push({ m: monName(lab), j: i, wd }); AC.add(i);
+    }
+    if (am.length) {
+      const last = am[am.length - 1].j, first = am[0].j;
+      for (let i = last + 1; i <= Math.min(last + 3, W - 1); i++) {
+        const t = cl(r1[i]) + ' ' + cl(r0[i]);
+        if (/total|మొత్తం/i.test(t) && atT < 0) { atT = i; atW = atW || wdOf(wdRow[i]) || wdOf(r2[i]) || wdOf(cl(r1[i]).replace(/total/i, '')); }
+        if (/total|మొత్తం|att\s*%|%/i.test(t)) AC.add(i);
+      }
+      if (atS >= 0 && atS < first) for (let i = atS; i < first; i++) AC.add(i);
+    }
+    const st = [];
+    for (let i = base + 1; i < W; i++) if (cl(r0[i]) && !AC.has(i)) st.push(i);
+    const ex = []; let att = am.length ? { ms: am, tc: atT, tw: atW } : null;
+    st.forEach((s, k) => {
+      let e = st[k + 1] || W; for (let j = s; j < e; j++) if (AC.has(j)) { e = j; break; }
+      const lab = cl(r0[s]);
+      if (/attend|హాజరు/i.test(lab) && !att) {
+        const ms = []; let tc = -1, tw = wdOf(lab.replace(/attend\S*/i, ''));
+        for (let j = s; j < e; j++) { const t = cl(r1[j]); if (/total/i.test(t)) { tc = j; tw = tw || wdOf(t.replace(/total/i, '')); } else if (t) ms.push({ m: monName(t), j, wd: wdOf(t) || wdOf(r2[j]) }); }
+        att = { ms, tc, tw }; return;
+      }
+      if (/attend|హాజరు/i.test(lab)) return;
+      const b = { k: (lab.match(/\(([^)]+)\)\s*$/) || lab.match(/\(([^)]+)\)/) || [0, lab])[1].trim().toUpperCase().replace(/\s*EXAM(INATION)?S?$/, '') || lab.toUpperCase(), name: lab.replace(/\s*\([^)]*\)\s*$/, ''), subs: [], tc: -1, rc: -1, sc: -1, tmax: 0 };
+      for (let j = s; j < e; j++) {
+        const t = cl(r1[j]); if (!t) continue;
+        if (SKIP.test(t)) continue;
+        if (/^total/i.test(t)) { b.tc = j; b.tmax = maxOf(t); }
+        else if (/result/i.test(t)) b.sc = j;
+        else if (/rank/i.test(t)) b.rc = j;
+        else if (!NOSUB.test(t)) b.subs.push({ n: subName(t), j, mx: maxOf(t) });
+      }
+      b.subs.sort((x, y) => sord(x.n) - sord(y.n) || x.j - y.j);
+      if (b.subs.length) { b.fa = /^F/i.test(b.k); ex.push(b); }
+    });
+    if (!ex.length) throw new Error('No exam columns found. Exam names (e.g. FA-1, SA-1) must be in the first header row above the subject names.');
+    const gv = v => { const g = gr(v); return /^([A-E][12+]?|AB|F)$/.test(g) ? g : '-'; };
+    const stu = [];
+    for (const r of rows.slice(h + hd)) {
+      if (!r || !cl(r[cN])) continue; if (cR >= 0 && (cl(r[cR]) === '' || isNaN(cl(r[cR])))) continue;
+      const k0 = cK >= 0 ? cl(r[cK]).replace(/^class\s*/i, '') : '', s0 = cC >= 0 ? cl(r[cC]) : '';
+      const s = { name: cl(r[cN]), c: k0, cls: cK >= 0 ? (k0 ? k0 + (s0 ? '-' + s0 : '') : s0) : s0, sec: s0, roll: cR >= 0 ? cl(r[cR]) : '', father: cF >= 0 ? cl(r[cF]) : '', apaar: cA >= 0 ? cl(r[cA]) : '',
+        ph: cP >= 0 ? cl(r[cP]).replace(/\D/g, '') : '', gen: cG >= 0 ? cl(r[cG]).toUpperCase().charAt(0) : '', dob: cD >= 0 ? cl(r[cD]) : '', ex: {} };
+      ex.forEach(b => {
+        let subs = b.subs.map(x => ({ n: x.n, m: mk(r[x.j]), g: gv(r[x.j + 1]), mx: x.mx }));
+        if (!subs.some(x => x.m === 'AB' || isN(x.m) && x.m > 0)) return;
+        subs = subs.filter(x => x.m !== '-' || x.g !== '-');           // e.g. EVS left blank for Classes 1 & 2
+        // AB in a subject = fail in that subject (D2 / C); grade column already says so
+        let tm = b.tc >= 0 ? mk(r[b.tc]) : '-';
+        if (!isN(tm)) { const v = subs.filter(x => isN(x.m)); tm = v.length ? v.reduce((a, x) => a + x.m, 0) : subs.every(x => x.m === 'AB') ? 'AB' : '-'; }
+        const tmax = subs.reduce((a, x) => a + (x.mx || 0), 0) || b.tmax;
+        s.ex[b.k] = { subs, tm, tmax, tg: b.tc >= 0 ? gv(r[b.tc + 1]) : '-', res: b.sc >= 0 ? cl(r[b.sc]).toUpperCase().replace(/^OK$/, '') : '', rk: b.rc >= 0 ? mk(r[b.rc]) : '-' };
+      });
+      if (att) {
+        const ms = att.ms.map(x => ({ m: x.m, wd: x.wd, at: mk(r[x.j]) })).filter(x => isN(x.at));
+        if (ms.length) { const ta = ms.reduce((a, x) => a + x.at, 0), sw = ms.reduce((a, x) => a + x.wd, 0); s.att = { ms, ta, tw: sw || att.tw || 0 }; }
+        else if (att.tc >= 0 && isN(mk(r[att.tc]))) s.att = { ms: [], ta: mk(r[att.tc]), tw: att.tw || 0 };
+      }
+      stu.push(s);
+    }
+    if (!stu.length) throw new Error('No student rows found below the header.');
+    const same = (a, o) => cK < 0 || a.c === o.c;
+    if (cK >= 0) stu.forEach(s => { s.cn = stu.filter(o => o.c === s.c).length; });
+    ex.forEach(b => { stu.forEach(s => { const e = s.ex[b.k]; if (e && !isN(e.rk) && isN(e.tm)) e.rk = 1 + stu.filter(o => same(s, o) && o.ex[b.k] && isN(o.ex[b.k].tm) && o.ex[b.k].tm > e.tm).length; }); });
+    const exU = ex.filter(b => stu.some(s => s.ex[b.k]));
+    const anyG = stu.flatMap(s => Object.values(s.ex).flatMap(e => e.subs.map(x => x.g)));
+    const scale = anyG.some(g => /\+/.test(g)) || exU.some(b => b.subs.some(x => /evs/i.test(x.n))) ? 'P' : 'HS';
+    window.SSAT_SCALE = scale;
+    const classes = cK >= 0 ? [...new Set(stu.map(s => s.c))].sort((a, b) => (parseFloat(a) || 99) - (parseFloat(b) || 99) || String(a).localeCompare(b)) : [];
+    return { stu, ex: exU, meta: { scale, model: exU.some(b => b.subs.some(x => x.mx)), hasCls: cK >= 0, classes } };
+  }
+
+  // Whole workbook: prefer the DATA tab; class number comes from the RANK LIST tab (cell I1)
+  // One-file school sheet: a tab per class ("Class 6" …). Each tab is parsed on its own and merged.
+  const EXO = ['FA-1', 'FA-2', 'SA-1', 'FA-3', 'FA-4', 'SA-2', 'PRE-FINAL'];
+  function fromSchoolBook(wb, tabs) {
+    const X = window.XLSX, parts = [];
+    tabs.forEach(n => { const c = String(n).match(/\d+/)[0];
+      try { const r = parse(X.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: null })); if (r.stu.length) parts.push({ c, r }); } catch (e) {} });
+    if (!parts.length) throw new Error('No student names found. Type the names in the Class tabs, or make the sheet from your UDISE+ list.');
+    const stu = [], exBy = {}, ex = [];
+    parts.forEach(({ c, r }) => {
+      const rn = v => { const n = parseFloat(v); return isNaN(n) ? 1e9 : n; };
+      r.stu.sort((a, b) => rn(a.roll) - rn(b.roll));
+      r.stu.forEach(s => { s.c = c; s.cls = c + (s.sec ? '-' + s.sec : ''); s.scale = r.meta.scale; s.cn = r.stu.length; stu.push(s); });
+      exBy[c] = r.ex;
+      r.ex.forEach(b => { let u = ex.find(x => x.k === b.k);
+        if (!u) { u = Object.assign({}, b, { subs: [] }); ex.push(u); }
+        b.subs.forEach(x => { if (!u.subs.some(y => y.n === x.n)) u.subs.push(Object.assign({}, x)); }); });
+    });
+    ex.sort((a, b) => (EXO.indexOf(a.k) + 1 || 99) - (EXO.indexOf(b.k) + 1 || 99));
+    const classes = parts.map(p => p.c), sc = [...new Set(parts.map(p => p.r.meta.scale))];
+    const rl = wb.Sheets['RANK LIST'], school = rl && rl.A2 ? cl(rl.A2.v) : '';
+    window.SSAT_CLS = classes.length === 1 ? classes[0] : '';
+    return { stu, ex, meta: { scale: sc.length === 1 ? sc[0] : 'MIX', model: parts.some(p => p.r.meta.model), hasCls: true, classes, exBy, cls: classes.join(', '),
+      school: /type your school/i.test(school) ? '' : school } };
+  }
+
+  function fromWorkbook(wb) {
+    const X = window.XLSX;
+    const tabs = wb.SheetNames.filter(n => /^class\s*\d{1,2}$/i.test(String(n).trim()));
+    if (tabs.length) return fromSchoolBook(wb, tabs);
+    const names = wb.SheetNames.slice().sort((a, b) => (/^data$/i.test(b) ? 1 : 0) - (/^data$/i.test(a) ? 1 : 0));
+    let res = null, last = null;
+    for (const n of names) { try { res = parse(X.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: null })); break; } catch (e) { last = last || e; } }
+    if (!res) throw last || new Error('No usable sheet found.');
+    const rl = wb.Sheets['RANK LIST'];
+    const cls = rl && rl.I1 ? cl(rl.I1.v) : '';
+    const school = rl && rl.A2 ? cl(rl.A2.v) : '';
+    res.meta.school = /type your school/i.test(school) ? '' : school;
+    if (res.meta.hasCls && res.meta.classes.some(c => c)) {
+      // CLASS column filled: every student carries own class; blanks fall back to the selected class
+      res.stu.forEach(s => { if (!s.c && cls) { s.c = cls; s.cls = cls + (s.sec ? '-' + s.sec : ''); } });
+      res.meta.classes = [...new Set(res.stu.map(s => s.c))].sort((a, b) => (parseFloat(a) || 99) - (parseFloat(b) || 99));
+      res.meta.cls = res.meta.classes.join(', ');
+      res.stu.forEach(s => { s.cn = res.stu.filter(o => o.c === s.c).length; });
+      window.SSAT_CLS = res.meta.classes.length === 1 ? res.meta.classes[0] : '';
+    } else {
+      res.meta.cls = cls; window.SSAT_CLS = cls;
+      if (cls) res.stu.forEach(s => { s.c = cls; s.cls = cls + (s.sec ? '-' + s.sec : ''); });
+      res.meta.classes = cls ? [cls] : []; res.meta.hasCls = false;
+      if (res.stu.some(s => s.cn)) res.stu.forEach(s => { delete s.cn; });
+    }
+    return res;
+  }
+
+  // Grade points so that A1…D2 and A+…C can be compared on one scale
+  const GP = { A1: 10, A2: 9, B1: 8, B2: 7, C1: 6, C2: 5, D1: 4, D2: 3, 'A+': 10, A: 8.5, 'B+': 7, B: 5.5, C: 4 };
+  // ===== honest teacher voice: every sentence follows the child's real numbers =====
+  const gpo = g => (GP[g] != null ? GP[g] : null);
+  function rankLine(rk, n, lang) {
+    if (!isN(rk)) return '';
+    const te = lang !== 'en', p = n ? rk / n : null, of = n ? (te ? ` (${n} మందిలో)` : ` of ${n}`) : '';
+    if (rk === 1) return te ? 'తరగతిలో మొదటి స్థానం సాధించావు, అభినందనలు! ఇదే స్థాయిని కొనసాగించు.' : 'First in the class, congratulations! Keep it up.';
+    if (rk <= 3) return te ? `తరగతిలో ${rk}వ స్థానం${of}. మొదటి స్థానానికి కొంచెం దూరమే; ఇంకొంచెం కృషి చేస్తే చేరవచ్చు.` : `Rank ${rk}${of}. The first place is within reach.`;
+    if (p == null) return te ? `తరగతిలో ${rk}వ స్థానం.` : `Rank ${rk}.`;
+    if (p <= .25) return te ? `తరగతిలో ${rk}వ స్థానం${of}. మంచి స్థానం; బలహీనమైన సబ్జెక్టులపై కొంచెం ఎక్కువ శ్రద్ధ పెడితే ఇంకా పైకి వెళ్లవచ్చు.` : `Rank ${rk}${of}. A good position; a little more attention to the weaker subjects can take you higher.`;
+    if (p <= .6) return te ? `తరగతిలో ${rk}వ స్థానం${of}. మధ్య స్థాయిలో ఉన్నావు; బలహీన సబ్జెక్టులపై రోజూ కొంత సమయం పెడితే ర్యాంకు మెరుగుపడుతుంది.` : `Rank ${rk}${of}. You are in the middle of the class; a little daily time on the weaker subjects will improve your rank.`;
+    if (p <= .85) return te ? `తరగతిలో ${rk}వ స్థానం${of}. తరగతి సగటు కంటే వెనుక ఉన్నావు; క్రమం తప్పకుండా ప్రతిరోజూ చదివితే ముందుకు రావచ్చు.` : `Rank ${rk}${of}. You are behind the class average; studying regularly every day will bring you forward.`;
+    return te ? `తరగతిలో ${rk}వ స్థానం${of}. తరగతిలో చివరి వరుసలో ఉన్నావు. ఇది గమనించాల్సిన విషయం; ఉపాధ్యాయుల సహాయంతో పునాది పాఠాలను మళ్ళీ నేర్చుకుని, రోజూ చదివితే తప్పకుండా మెరుగుపడతావు.` : `Rank ${rk}${of}. You are in the last group of the class. This needs attention; relearn the basics with your teachers' help and study daily, and you will improve.`;
+  }
+  function rankTrend(fk, fr, lk, lr, n, lang) {
+    const te = lang !== 'en', d = fr - lr, sig = Math.max(3, Math.round((n || 30) * .1));
+    if (d >= sig) return te ? `${fk} లో ${fr}వ ర్యాంకు నుండి ${lk} లో ${lr}వ ర్యాంకుకు మెరుగయ్యావు. మంచి పురోగతి; ఇదే కొనసాగించు.` : `Your rank improved from ${fr} in ${fk} to ${lr} in ${lk}. Good progress; keep it up.`;
+    if (d > 0) return te ? `ర్యాంకు కొద్దిగా మెరుగుపడింది (${fr} నుండి ${lr}); ఇదే క్రమం కొనసాగించు.` : `Your rank improved slightly (${fr} to ${lr}); keep going the same way.`;
+    if (d === 0) return lr === 1 ? (te ? `${fk} నుండి ${lk} వరకు మొదటి ర్యాంకు నిలబెట్టుకున్నావు, అద్భుతం!` : `You kept the first rank from ${fk} to ${lk}, excellent!`)
+      : (te ? `ర్యాంకు ${lr} వద్ద అలాగే ఉంది; ముందుకు వెళ్లడానికి ఇంకొంచెం కృషి అవసరం.` : `Your rank stayed at ${lr}; a little more effort is needed to move ahead.`);
+    if (d > -sig) return te ? `ర్యాంకు కొద్దిగా తగ్గింది (${fr} నుండి ${lr}); ఏ సబ్జెక్టులో మార్కులు తగ్గాయో చూసుకుని సరిదిద్దుకో.` : `Your rank slipped slightly (${fr} to ${lr}); check which subject lost marks and correct it.`;
+    return te ? `ర్యాంకు ${fr} నుండి ${lr} కి గణనీయంగా తగ్గింది. ఇది హెచ్చరిక సంకేతం: చదివే పద్ధతిని, హాజరును ఒకసారి సమీక్షించుకుని, ఉపాధ్యాయులతో మాట్లాడి మళ్ళీ పైకి రావడానికి ప్రణాళిక వేసుకో. ఇది తప్పకుండా సాధ్యమే.` : `Your rank fell sharply from ${fr} to ${lr}. This is a warning sign: review how you study and how regularly you attend, talk to your teachers, and make a plan to climb back. It is certainly possible.`;
+  }
+  function opening(lang, e, GPm, failN) {
+    const te = lang !== 'en';
+    let g = GPm[e && e.tg];
+    if (g == null && e && isN(e.tm) && e.tmax > 0) { const q = e.tm * 100 / e.tmax; g = q >= 90 ? 10 : q >= 75 ? 8 : q >= 60 ? 6.5 : q >= 50 ? 5.5 : q >= 35 ? 4.5 : 3; }
+    if (g == null && !failN) return '';
+    if (failN || g == null || g < 4.5) return te ? 'ఈ పరీక్షల ఫలితాలు ఆశించినంతగా లేవు. నిజాయితీగా చెప్పాలంటే, ఇప్పుడే శ్రద్ధ పెట్టడం అవసరం. ' : 'The results in these exams are not what they should be. To be honest, attention is needed right now. ';
+    if (g < 6.5) return te ? 'మార్కులు సగటు స్థాయిలోనే ఉన్నాయి; ఇంకా మెరుగుపడాల్సిన అవకాశం ఉంది. ' : 'Marks are at an average level; there is room to improve. ';
+    return te ? 'ఫలితాలు సంతృప్తికరంగా ఉన్నాయి, కానీ ఏ సబ్జెక్టులోనూ ఇంకా ఉన్నత స్థాయి చేరలేదు; క్రమబద్ధమైన సాధనతో ఇంకా పెరుగుతాయి. ' : 'Results are satisfactory, but no subject has reached the top level yet; regular practice will raise them further. ';
+  }
+  function gradeTrend(lang, fk, lk, pg, eg, GPm) {
+    const te = lang !== 'en', d = GPm[eg] - GPm[pg];
+    if (!d || isNaN(d)) return '';
+    if (d >= 2) return te ? `${fk} నుండి ${lk} కి మొత్తం గ్రేడ్ ${pg} నుండి ${eg} కి బాగా మెరుగుపడింది, శభాష్!` : `Your overall grade rose well from ${pg} in ${fk} to ${eg} in ${lk}, well done!`;
+    if (d > 0) return te ? `${fk} నుండి ${lk} కి మొత్తం గ్రేడ్ ${pg} నుండి ${eg} కి కొద్దిగా మెరుగుపడింది.` : `Your overall grade improved a little from ${pg} to ${eg}.`;
+    if (d > -2) return te ? `${fk} తో పోలిస్తే ${lk} లో మొత్తం గ్రేడ్ ${pg} నుండి ${eg} కి కొద్దిగా తగ్గింది; కారణం చూసుకుని సరిదిద్దుకో.` : `Your overall grade slipped a little from ${pg} to ${eg}; find the reason and correct it.`;
+    return te ? `${fk} తో పోలిస్తే ${lk} లో మొత్తం గ్రేడ్ ${pg} నుండి ${eg} కి గణనీయంగా తగ్గింది. ఇది గమనించాల్సిన విషయం; ఏ సబ్జెక్టులు తగ్గించాయో చూసి ప్రణాళికతో సరిదిద్దుకో.` : `Your overall grade fell clearly from ${pg} to ${eg}. This needs attention; see which subjects pulled it down and correct them with a plan.`;
+  }
+  function attVerdict(lang, pc) {
+    const te = lang !== 'en';
+    if (pc >= 90) return te ? 'చాలా మంచి హాజరు! ఇదే క్రమశిక్షణను కొనసాగించు.' : 'Very good attendance! Keep up this discipline.';
+    if (pc >= 75) return te ? 'హాజరు బాగానే ఉంది; 90% పైగా వస్తే పాఠాలు పూర్తిగా అర్థమై మార్కులు ఇంకా పెరుగుతాయి.' : 'Attendance is fine; above 90% you will follow every lesson and score even more.';
+    if (pc >= 60) return te ? 'హాజరు 75% కంటే తక్కువగా ఉంది. తరచుగా బడికి రాకపోతే పాఠాలు తప్పిపోయి చదువులో వెనుకబడతావు. ఇకపై ప్రతిరోజూ తప్పకుండా బడికి రా.' : 'Attendance is below 75%. Missing school means missing lessons and falling behind. Come to school every day from now on.';
+    return te ? 'హాజరు చాలా తక్కువగా ఉంది. ఇంత తక్కువ హాజరుతో చాలా పాఠాలు తప్పిపోతాయి, అది నేరుగా మార్కులను దెబ్బతీస్తుంది. కారణాలేమిటో తల్లిదండ్రులు, ఉపాధ్యాయులు కలిసి మాట్లాడుకుని సరిచేయడం అవసరం.' : 'Attendance is very low. Missing so many days means missing many lessons, and that hurts marks directly. Parents and teachers should talk about the reasons and fix them.';
+  }
+  const V = { rankLine, rankTrend, opening, gradeTrend, attVerdict };
+  // A tool opened from the Home page with &cls= / &sec= shows only that class / section.
+  function pickRes(res) {
+    const q = new URLSearchParams(location.search), c = q.get('cls'), sec = q.get('sec');
+    if (!c || !/(report-card|progress-card|rank-sheets|subject-analysis)\.html/.test(location.pathname)) return res;
+    const keep = res.stu.filter(s => String(s.c) === c && (!sec || String(s.sec).toUpperCase() === sec.toUpperCase()));
+    if (!keep.length) return res;
+    res.stu = keep; res.meta.classes = [c]; res.meta.cls = c; res.meta.picked = { c, sec: sec || '' }; window.SSAT_CLS = c;
+    return res;
+  }
+  function fromWorkbookPicked(wb) { return pickRes(fromWorkbook(wb)); }
+
+  /* ---- Read the Excel file ONCE, keep the result on this phone, and let every tool reuse it ----
+     Same device only (IndexedDB, next to the file itself); nothing is sent anywhere.
+     PV must be changed whenever the reading rules above change, so an old saved result is never reused. */
+  const PV = '2026-11-26a';
+  function hashBuf(buf) {
+    const u = new Uint8Array(buf); let h = 2166136261 >>> 0;
+    for (let i = 0; i < u.length; i++) { h ^= u[i]; h = Math.imul(h, 16777619) >>> 0; }
+    return u.length + ':' + h;
+  }
+  function idbOpen() {
+    return new Promise((ok, no) => { try { const r = indexedDB.open('ssat', 1); r.onupgradeneeded = () => { r.result.createObjectStore('files'); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); } catch (e) { no(e); } });
+  }
+  async function cacheGet() {
+    try { const d = await idbOpen(); return await new Promise(ok => { const g = d.transaction('files', 'readonly').objectStore('files').get('parsed'); g.onsuccess = () => ok(g.result || null); g.onerror = () => ok(null); }); } catch (e) { return null; }
+  }
+  async function cachePut(v) {
+    try { const d = await idbOpen(); await new Promise(ok => { const t = d.transaction('files', 'readwrite'); t.objectStore('files').put(v, 'parsed'); t.oncomplete = ok; t.onerror = ok; t.onabort = ok; }); } catch (e) {}
+  }
+  function needXLSX() {
+    return window.XLSX ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('The spreadsheet tool did not load. Check the internet connection and reload.')); document.head.appendChild(s); });
+  }
+  async function load(buf) {
+    const h = PV + '|' + hashBuf(buf), c = await cacheGet();
+    let all;
+    if (c && c.h === h && c.res) { all = c.res; window.SSAT_SCALE = c.scale; window.SSAT_CLS = c.cls; }
+    else {
+      await needXLSX();
+      all = fromWorkbook(XLSX.read(buf, { type: 'array' }));
+      if (typeof structuredClone === 'function') { try { cachePut({ h, res: structuredClone(all), scale: window.SSAT_SCALE, cls: window.SSAT_CLS }); } catch (e) {} }
+    }
+    return pickRes(all);
+  }
+  window.SSAT = { parse, fromWorkbook: fromWorkbookPicked, fromWorkbookAll: fromWorkbook, load, GP, rankLine, cl, mk, V };
+
+  /* ---- the big PDF library is loaded only when it is needed (or quietly in idle time), so tools open faster ---- */
+  (function () {
+    const LIB = { html2pdf: 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js' };
+    Object.keys(LIB).forEach(function (n) {
+      if (n in window) return;
+      let val, syncTried = false, pre = false;
+      function sync() { if (syncTried) return; syncTried = true; try { const x = new XMLHttpRequest(); x.open('GET', LIB[n], false); x.send(); if (x.status === 200 || x.status === 0) (0, eval)(x.responseText); } catch (e) {} }
+      Object.defineProperty(window, n, { configurable: true, get() { if (val === undefined) sync(); return val; }, set(v) { val = v; } });
+      if (window.SMS_PRELOAD_PDF) {
+        const go = () => { if (val !== undefined || pre || syncTried) return; pre = true; const s = document.createElement('script'); s.src = LIB[n]; document.head.appendChild(s); };
+        addEventListener('load', () => (window.requestIdleCallback || (f => setTimeout(f, 1500)))(go, { timeout: 10000 }));
+      }
+    });
+  })();
+})();
+
+</script>
+<script>
+const $=s=>document.querySelector(s),cl=v=>String(v==null?'':v).replace(/\s+/g,' ').trim();
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S=[],E=[],sel=new Set();
+function mk(v){if(typeof v==='number')return v;const t=cl(v);if(/^(ab|absent)$/i.test(t))return'AB';return t!==''&&!isNaN(t)?+t:'-'}
+const gr=v=>cl(v).toUpperCase()||'-',isN=v=>typeof v==='number';
+const MON=/^(jan|feb|mar(?!k)|apr|may|jun|jul|aug|sep|oct|nov|dec|జన|ఫిబ్ర|మార్చి|ఏప్రి|మే|జూన్|జూలై|జులై|ఆగ|సెప్టె|అక్టో|నవం|డిసెం)/i;
+const NOSUB=/^(grade|grades|grd|gr|gpa|%|percent(age)?|గ్రేడ్|గ్రేడు)\.?$/i;
+const SORD=[/tel|తెలుగు/i,/hin|హిందీ/i,/eng|ఇంగ్లీ|ఆంగ్ల/i,/mat|గణిత|లెక్క/i,/phy|^p\.?\s?s\b|భౌతిక/i,/bio|^b\.?\s?s\b|^n\.?\s?s\b|జీవ/i,/soc|^s\.?\s?s\b|సాంఘిక/i,/sci|సైన్స్/i];
+const sord=n=>{const i=SORD.findIndex(r=>r.test(String(n).trim()));return i<0?99:i};
+const wdOf=v=>{const m=cl(v).match(/(\d+)/);const n=m?+m[1]:0;return n>0&&n<=31?n:0};
+const monName=v=>cl(v).replace(/[\s\-:(\/]*\d+.*$/,'').replace(/[\s\-:(]+$/,'')||cl(v);
+function parse(rows){return SSAT.parse(rows)}
+function tryAll(list){let last=null;for(const rows of list){try{return parse(rows)}catch(e){last=last||e}}throw last||new Error('No usable sheet found.')}
+function csvLine(l){const o=[];let c='',q=false;for(let i=0;i<l.length;i++){const ch=l[i];if(q){if(ch==='"'){if(l[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===','){o.push(c);c=''}else c+=ch}o.push(c);return o}
+function txtRows(t){const L=t.replace(/\r/g,'').split('\n');const tab=L.some(l=>l.includes('\t'));return L.map(l=>tab?l.split('\t'):csvLine(l))}
+/* ---------- settings ---------- */
+const LS={get(k){try{return localStorage.getItem('sa_'+k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem('sa_'+k):localStorage.setItem('sa_'+k,v)}catch(e){}}};
+['sch','adr','cls'].forEach(k=>{const v=LS.get(k),el=$('#'+k);if(v!=null&&v!=='')el.value=v;el.addEventListener('input',()=>{LS.set(k,el.value);if(CUR)show(CUR,true)})});
+
+/* ---------- language: follows the single Card language button on the home page (ssat_rlang) ---------- */
+const EN=()=>{try{const q=new URLSearchParams(location.search).get('lang');if(q==='en'||q==='te')return q==='en';return localStorage.getItem('ssat_rlang')==='en'}catch(e){return false}},T=(a,b)=>EN()?b:a;
+/* ---------- subject knowledge (AP SSC 2026-27 blueprint) ---------- */
+const SUBJ={
+tel:{te:'తెలుగు',en:'Telugu',c:'#b3264f',p:'100 మార్కులు, 3 గం 15 ని, 33 ప్రశ్నలు',
+ bp:[['భాషాంశాలు, వ్యాకరణం',32],['పద్యభాగం',20],['గద్యభాగం',20],['ఉపవాచకం',20],['సృజనాత్మక ప్రశ్న',8]],
+ ez:['భాషాంశాలు (ప్ర 12–25): సంధి, సమాసం, వాక్య రకాలు, కర్తరి–కర్మణి; ఒక్కొక్కటి 1 మార్కు','పదవిజ్ఞానం (ప్ర 7–11): అర్థాలు, పర్యాయపదాలు, ప్రకృతి–వికృతి, నానార్థాలు; 10 మార్కులు','పువ్వు గుర్తు పద్యాల ప్రతిపదార్థం (8): శతకమాధుర్యం పద్యం తప్పనిసరి','అలంకారం, ఛందస్సు (2+2): ఉత్పలమాల, చంపకమాల, మత్తేభం, శార్దూలం గణాలు','సృజనాత్మక ప్రశ్న (8): లేఖ, కరపత్రం, సంభాషణ నమూనాలు']},
+hin:{te:'హిందీ',en:'Hindi',c:'#cf6a0a',p:'100 మార్కులు, 3 గం 15 ని, 31 ప్రశ్నలు',
+ bp:[['Reading (పఠనం)',35],['Expression (అభివ్యక్తి)',32],['Creative writing',18],['Grammar (భాషా కీ బాత్)',15]],
+ ez:['భాషా కీ బాత్ (15 × 1): తత్సమ్–తద్భవ్, విలోమ్, పర్యాయ్, సంధి, సమాస్, ఉపసర్గ్–ప్రత్యయ్','లేఖ (6), నిబంధ్ (6): పర్యావరణం, జల సంరక్షణ, మొబైల్ ఫోన్ అంశాల నమూనాలు','8 మార్కుల పాఠాలు: బరసతే బాదల్, హమ్ భారతవాసీ, ఈద్గాహ్, లోకగీత్','కవి పరిచయం (5): పంత్, దినకర్, రహీమ్, బిహారీ']},
+eng:{te:'ఇంగ్లీష్',en:'English',c:'#2453c4',p:'100 మార్కులు, 3 గం 15 ని',
+ bp:[['Grammar & Vocabulary',40],['Reading Comprehension',30],['Creative Expression',30]],
+ ez:['Grammar (40): articles, prepositions, tenses, voice, reported speech; ఒక్కో మార్కు ప్రశ్నలు','Creative Expression (30): letter, diary, conversation, story; ప్రతి ఫార్మాట్‌కి ఒక నమూనా','Study skills (5 + 5): tables, pie chart, bar chart నుంచి సమాధానాలు','Reading: ప్రశ్నలోని పదాలు passage లో వెతికి పూర్తి వాక్యంతో రాయడం']},
+mat:{te:'గణితం',en:'Mathematics',c:'#1d8a4e',p:'100 మార్కులు, 3 గం 15 ని, 33 ప్రశ్నలు',
+ bp:[['Probability',13],['Statistics',12],['Pair of Linear Equations',11],['Coordinate Geometry',10],['Real Numbers',9],['Polynomials',7],['Quadratic Equations',7],['Introduction to Trigonometry',7],['Circles',7],['Arithmetic Progressions',5,8],['Surface Areas and Volumes',5,8],['Triangles',3,8],['Applications of Trigonometry',3,8],['Areas Related to Circles',1,8]],
+ ez:['Probability (13) + Statistics (12): ఫార్ములాలతో 25 మార్కులు','Section I (12 × 1): నిర్వచనాలు, ఫార్ములాలు, ఒక్క స్టెప్ లెక్కలు','Coordinate Geometry (10): distance, section formula రోజూ 5 లెక్కలు','Trigonometry విలువల పట్టిక (0°–90°) కంఠస్థం']},
+ps:{te:'భౌతిక రసాయన శాస్త్రం',en:'Physical Science',c:'#6a3fb5',p:'సైన్స్ పేపర్ I, 50 మార్కులు, 2 గం, 17 ప్రశ్నలు',
+ bp:[['Carbon and its Compounds',11],['Light: Reflection and Refraction',11],['Electricity',11],['Acids, Bases and Salts',10],['Chemical Reactions and Equations',9],['Metals and Non-metals',9],['Human Eye and Colourful World',9],['Magnetic Effects of Current',8]],
+ ez:['రసాయన సమీకరణాల తుల్యం (balancing), చర్యల రకాలు','కిరణ చిత్రాలు: దర్పణాలు, కటకాలు; హ్రస్వదృష్టి, దీర్ఘదృష్టి',"Ohm's law లెక్కలు, శ్రేణి–సమాంతర నిరోధాలు",'Carbon compounds: నామకరణం, సమజాతీయ శ్రేణి']},
+bs:{te:'జీవశాస్త్రం',en:'Biological Science',c:'#0d8580',p:'సైన్స్ పేపర్ II, 50 మార్కులు, 2 గం, 17 ప్రశ్నలు',
+ bp:[['Life Processes',14,8],['How do Organisms Reproduce',10,4],['Heredity',10],['Our Environment',10],['Control and Coordination',6,8]],
+ ez:['చిత్రాలు: పత్రరంధ్రం, స్త్రీ ప్రత్యుత్పత్తి వ్యవస్థ, మెదడు, గుండె','Life Processes (14 + 8): జీర్ణక్రియ, శ్వాసక్రియ, రక్తప్రసరణ','తేడాలు: ధమనులు–సిరలు, నాడీ–హార్మోన్ నియంత్రణ','మెండల్ బఠానీ లక్షణాలు, లింగ నిర్ధారణ, ఓజోన్ క్షీణత']},
+ss:{te:'సాంఘిక శాస్త్రం',en:'Social Studies',c:'#8a5528',p:'100 మార్కులు, 3 గం 15 ని, 33 ప్రశ్నలు',
+ bp:[['Rise of Nationalism in Europe',9],['Development',9],['Water Resources',8],['Nationalism in India',8],['Power Sharing',8],['Sectors of Indian Economy',8],['Globalisation',8,2],['Map question (India + World)',8],['Gender, Religion and Caste',6],['Resources and Development',5],['Forest and Wildlife',4],['Minerals and Energy',4],['Manufacturing Industries',4],['Making of a Global World',4,2],['Print Culture',4,8],['Federalism',4],['Outcomes of Democracy',4],['Political Parties',3,9]],
+ ez:['మ్యాప్ ప్రశ్న (8): భారతదేశం 4 + ప్రపంచం 4; Thar, Chennai, Godavari, Italy, Nigeria, Brazil','Development (9), Nationalism in Europe (9): ముఖ్యాంశాల చిన్న నోట్స్','Section I (12 × 1): తేదీలు, వ్యక్తులు, నిర్వచనాలు','Power Sharing, Sectors, Globalisation (ఒక్కొక్కటి 8): పోలిక పట్టికలు']}};
+/* English versions of the subject notes above (enp = exam pattern, enbp = chapter names where the Telugu list has Telugu names, enez = easy-scoring parts) */
+Object.assign(SUBJ.tel,{enp:'100 marks, 3 h 15 min, 33 questions',enbp:['Language topics, Grammar','Poetry','Prose','Supplementary reader','Creative question'],enez:['Language topics (Q 12–25): sandhi, samasam, sentence types, active–passive voice; 1 mark each','Vocabulary (Q 7–11): meanings, synonyms, prakruti–vikruti, words with several meanings; 10 marks','Word-by-word meaning of the flower-marked poems (8): the Shatakamadhuryam poem is compulsory','Alankaram, chandassu (2+2): ganas of Utpalamala, Champakamala, Mattebham, Shardulam','Creative question (8): model letter, pamphlet, conversation']});
+Object.assign(SUBJ.hin,{enp:'100 marks, 3 h 15 min, 31 questions',enbp:['Reading','Expression','Creative writing','Grammar (Bhasha ki Baat)'],enez:['Bhasha ki Baat (15 × 1): tatsam–tadbhav, antonyms, synonyms, sandhi, samas, upsarg–pratyay','Letter (6), essay (6): models on environment, water conservation, mobile phone','Lessons carrying 8 marks: Barasate Badal, Hum Bharatwasi, Eidgah, Lokgeet','Poet introduction (5): Pant, Dinkar, Rahim, Bihari']});
+Object.assign(SUBJ.eng,{enp:'100 marks, 3 h 15 min',enez:['Grammar (40): articles, prepositions, tenses, voice, reported speech; 1-mark questions','Creative Expression (30): letter, diary, conversation, story; one model for each format','Study skills (5 + 5): answers from tables, pie chart, bar chart','Reading: find the words of the question in the passage and answer in a full sentence']});
+Object.assign(SUBJ.mat,{enp:'100 marks, 3 h 15 min, 33 questions',enez:['Probability (13) + Statistics (12): 25 marks with formulas','Section I (12 × 1): definitions, formulas, one-step problems','Coordinate Geometry (10): practise 5 problems daily on distance and section formula','Learn the Trigonometry values table (0°–90°) by heart']});
+Object.assign(SUBJ.ps,{enp:'Science Paper I, 50 marks, 2 h, 17 questions',enez:['Balancing of chemical equations, types of reactions','Ray diagrams: mirrors, lenses; myopia, hypermetropia',"Ohm’s law problems, series–parallel resistances",'Carbon compounds: nomenclature, homologous series']});
+Object.assign(SUBJ.bs,{enp:'Science Paper II, 50 marks, 2 h, 17 questions',enez:['Diagrams: stomata, female reproductive system, brain, heart','Life Processes (14 + 8): digestion, respiration, circulation','Differences: arteries–veins, nervous–hormonal control',"Mendel’s pea traits, sex determination, ozone depletion"]});
+Object.assign(SUBJ.ss,{enp:'100 marks, 3 h 15 min, 33 questions',enez:['Map question (8): India 4 + World 4; Thar, Chennai, Godavari, Italy, Nigeria, Brazil','Development (9), Nationalism in Europe (9): short notes on the key points','Section I (12 × 1): dates, personalities, definitions','Power Sharing, Sectors, Globalisation (8 each): comparison tables']});
+/* general study tips (any class); Class 10 gets the blueprint-based version instead */
+Object.assign(SUBJ.tel,{gz:['పద్యాలు: రోజుకు ఒక పద్యం చదివి ప్రతిపదార్థం, భావం రాయండి','వ్యాకరణం: సంధి, సమాసం, అలంకారాలకు ఉదాహరణలతో చిన్న పట్టిక తయారు చేసుకోండి','పదజాలం: పర్యాయపదాలు, వ్యతిరేక పదాలు రోజూ ఐదేసి నేర్చుకోండి','రాత: లేఖ, సంభాషణ నమూనాలను చూడకుండా రాసి చూడండి'],gzen:['Poems: read one poem a day and write its meaning word by word','Grammar: make a small table of sandhi, samasam and alankaram with examples','Vocabulary: learn five synonyms and antonyms every day','Writing: write model letters and conversations without looking']});
+Object.assign(SUBJ.hin,{gz:['పాఠం చదివి కొత్త పదాల అర్థాలు రాసుకోండి','వ్యాకరణం: సంధి, సమాసం, ఉపసర్గ, ప్రత్యయం, లింగం, వచనం ఉదాహరణలతో నేర్చుకోండి','శ్రుతిలేఖనం (dictation), చేతిరాత రోజూ సాధన చేయండి','లేఖ, అనుచ్ఛేదం నమూనాలను చూడకుండా రాయండి'],gzen:['Read the lesson and write the meanings of new words','Grammar: learn sandhi, samas, upsarg, pratyay, gender and number with examples','Practise dictation and handwriting daily','Write model letters and paragraphs without looking']});
+Object.assign(SUBJ.eng,{gz:['వ్యాకరణం: రోజుకు ఒక అంశం (tenses, articles, prepositions, voice) 10 వాక్యాలతో సాధన చేయండి','పాసేజ్ రెండుసార్లు చదివి జవాబు ఇవ్వండి; జవాబు ఉన్న వాక్యానికి గీత గీయండి','రోజూ ఐదు కొత్త పదాలు అర్థాలతో నేర్చుకుని, ఒక్కో వాక్యంలో వాడండి','రాత: లేఖ, డైరీ, సంభాషణ, కథ నమూనాలు సాధన చేసి స్పెల్లింగ్, విరామ చిహ్నాలు సరిచూడండి'],gzen:['Grammar: practise one topic a day (tenses, articles, prepositions, voice) with 10 sentences','Read the passage twice, then answer; underline the line that gives the answer','Learn five new words a day with meanings and use each in a sentence','Writing: practise letter, diary, conversation and story formats; check spelling and punctuation']});
+Object.assign(SUBJ.mat,{gz:['సూత్రాలు, నిర్వచనాలు ఒక పేజీలో రాసి రోజూ చూడండి','ప్రతి పాఠంలోని ఉదాహరణలను చూడకుండా మళ్ళీ చేయండి','లెక్కలో ప్రతి స్టెప్ రాయండి, పద్ధతికి కూడా మార్కులు వస్తాయి','తప్పు చేసిన లెక్కలకు ఒక నోట్‌బుక్ పెట్టి వారానికోసారి మళ్ళీ చేయండి'],gzen:['Write formulas and definitions on one page and look at it daily','Redo the solved examples of every lesson without looking','Write every step of a problem, so you earn marks for the method too','Keep a notebook for the problems you got wrong and redo them once a week']});
+Object.assign(SUBJ.ps,{gz:['నిర్వచనాలు, నియమాలు, ప్రమాణాలు (units) పట్టికగా నేర్చుకోండి','పటాలు గీసి భాగాలు గుర్తించడం సాధన చేయండి','సంఖ్యా సమస్యలు: ఇచ్చినవి, కావలసినది, సూత్రం, సమాధానం యూనిట్‌తో రాయండి','రసాయన సమీకరణాలు తుల్యం చేయడం రోజూ ఐదేసి సాధన చేయండి'],gzen:['Learn definitions, laws and units as a table','Practise drawing diagrams and labelling the parts','Numerical problems: write given, to find, formula and the answer with its unit','Practise balancing five chemical equations every day']});
+Object.assign(SUBJ.bs,{gz:['పటాలు గీసి భాగాలు గుర్తించడం సాధన చేయండి','తేడాలను (differences) పట్టికగా నేర్చుకోండి','నిర్వచనాలు, శాస్త్రీయ పదాలు రోజూ కొన్ని నేర్చుకోండి','జీర్ణక్రియ, శ్వాసక్రియ లాంటి ప్రక్రియలను వరుస క్రమంలో చెప్పడం సాధన చేయండి'],gzen:['Practise drawing diagrams and labelling the parts','Learn differences as a table','Learn a few definitions and scientific terms every day','Practise explaining processes such as digestion and respiration step by step']});
+Object.assign(SUBJ.ss,{gz:['తేదీలు, సంఘటనలను కాలక్రమ పట్టికగా నేర్చుకోండి','పటంలో ప్రదేశాలు గుర్తించడం రోజూ సాధన చేయండి','పోలికలు, తేడాలను పట్టికగా తయారు చేసుకోండి','నిర్వచనాలు, ముఖ్య వ్యక్తుల పేర్లు నేర్చుకోండి'],gzen:['Learn dates and events as a timeline table','Practise finding places on the map every day','Make tables of comparisons and differences','Learn definitions and the names of important people']});
+const GZ_ANY=['ముఖ్యమైన నిర్వచనాలు, సూత్రాలు ఒక పేజీలో రాసి రోజూ చూడండి','పటాలు, పట్టికలు గీసి సాధన చేయండి','ప్రతి పాఠం చివరి ప్రశ్నలను చూడకుండా రాయండి','తప్పిన ప్రశ్నలను ఒక నోట్‌బుక్‌లో రాసి వారానికోసారి మళ్ళీ చేయండి'],GZ_ANY_EN=['Write the key definitions and formulas on one page and look at it daily','Practise drawing diagrams and tables','Answer the questions at the end of each lesson without looking','Note the questions you got wrong in a notebook and redo them once a week'];
+
+const GEN_EN=['Special class: 4 days a week, 45 minutes in the evening (for Rising Stars)','Slip test of 20 marks every Saturday: from that week’s chapter; marks entered in the register','Practice with the last 3 years’ question papers and model papers','Talk to the parents of D1 and D2 grade children once a month','Seat them on the front bench and ask them questions often in class'];
+
+const SK=[['mat',/mat|గణిత|లెక్క/i],['ps',/phy|^p\.?\s?s\b|భౌతిక/i],['bs',/bio|^b\.?\s?s\b|^n\.?\s?s\b|జీవ/i],['ss',/soc|^s\.?\s?s\b|సాంఘిక/i],['eng',/eng|ఇంగ్లీ|ఆంగ్ల/i],['hin',/hin|హిందీ/i],['tel',/tel|తెలుగు/i]];
+const keyOf=n=>{const m=SK.find(x=>x[1].test(String(n).trim()));return m?m[0]:null};
+const GEN=['ప్రత్యేక తరగతి: వారానికి 4 రోజులు, సాయంత్రం 45 నిమిషాలు (Rising Stars కు)','ప్రతి శనివారం 20 మార్కుల స్లిప్ టెస్ట్: ఆ వారం చాప్టర్ నుంచి, మార్కులు రిజిస్టర్‌లో','గత 3 సంవత్సరాల ప్రశ్నాపత్రాలు, మోడల్ పేపర్ల సాధన','D1, D2 గ్రేడ్ పిల్లల తల్లిదండ్రులతో నెలకోసారి మాట్లాడటం','ముందు బెంచీలో కూర్చోబెట్టి తరగతిలో తరచూ ప్రశ్నలు అడగడం'];
+
+/* ---------- analysis ---------- */
+const norm=n=>cl(n).toUpperCase();
+const autoMax=ms=>{const hi=Math.max(...ms);return[20,25,50,80,100].find(v=>hi<=v)||Math.ceil(hi/10)*10};
+const SUBG=['A1','A2','B1','B2','C1','C2','D1','D2'];
+const GRP={A1:'A',A2:'A',B1:'B',B2:'B',C1:'C',C2:'C',D1:'D1',D2:'D2'};
+const GROUPS=[['A','A1, A2','#1d8f50'],['B','B1, B2','#2f74d0'],['C','C1, C2','#e8a20c'],['D1','D1 (అంచున పాస్)','#e46a1e'],['D2','D2 (ఫెయిల్)','#cf3a3a']];
+const GCOL=Object.fromEntries(GROUPS.map(g=>[g[0],g[2]]));
+/* grade comes from the Excel sheet; marks are used only if a grade cell is empty */
+function gradeOf(g,p){const t=String(g||'').toUpperCase().replace(/\s/g,'');if(SUBG.includes(t))return t;const PM={'A+':'A1',A:'A2','B+':'B1',B:'B2',C:'C1'};if(window.SSAT_SCALE==='P'&&PM[t])return PM[t];if(/^[ABC]$/.test(t))return t+'1';if(t==='D')return'D1';if(t==='E'||t==='F')return'D2';if(p==null)return null;return p>=91?'A1':p>=81?'A2':p>=71?'B1':p>=61?'B2':p>=51?'C1':p>=41?'C2':p>=35?'D1':'D2'}
+let SUBS=[],CUR=null;
+function subjects(){const m=new Map();E.forEach(e=>e.subs.forEach(x=>{const n=norm(x.n);if(!m.has(n))m.set(n,{n,raw:cl(x.n),key:keyOf(x.n)})}));return[...m.values()].sort((a,b)=>sord(a.raw)-sord(b.raw))}
+function info(sb){const k=sb.key&&SUBJ[sb.key];return k||{te:sb.raw,en:sb.raw,c:'#3b4a7a',p:'',bp:[],gz:GZ_ANY,gzen:GZ_ANY_EN,enez:['Frequently asked 1-mark questions, definitions','Questions that kept repeating in past question papers','Diagrams, tables, key formulas'],ez:['తరచూ వచ్చే 1 మార్కు ప్రశ్నలు, నిర్వచనాలు','గత ప్రశ్నాపత్రాల్లో పదేపదే వచ్చిన ప్రశ్నలు','చిత్రాలు, పట్టికలు, ముఖ్య సూత్రాలు']}}
+function examData(sb){
+ return E.map(e=>{const rows=[];S.forEach((s,i)=>{const ex=s.ex[e.k];if(!ex)return;const x=ex.subs.find(y=>norm(y.n)===sb.n);if(!x)return;if(!isN(x.m)&&x.m!=='AB')return;rows.push({s,i,m:x.m,g:x.g,mx:x.mx})});
+  const nums=rows.filter(r=>isN(r.m));if(!nums.length)return null;const mxs=nums.map(r=>r.mx).filter(Boolean),max=mxs.length?Math.max(...mxs):autoMax(nums.map(r=>r.m));
+  nums.forEach(r=>{r.p=r.m*100/max;r.G=gradeOf(r.g,r.p);r.K=GRP[r.G];r.ok=r.G!=='D2'});
+  const pass=nums.filter(r=>r.ok).length,avg=nums.reduce((a,r)=>a+r.m,0)/nums.length,hi=Math.max(...nums.map(r=>r.m));
+  const cnt={};GROUPS.forEach(g=>cnt[g[0]]=nums.filter(r=>r.K===g[0]).length);const sc={};SUBG.forEach(g=>sc[g]=nums.filter(r=>r.G===g).length);
+  return{k:e.k,max,rows,nums,pass,pp:pass*100/nums.length,avg,ap:avg*100/max,hi,top:nums.filter(r=>r.m===hi),ab:rows.filter(r=>r.m==='AB'),cnt,sc}}).filter(Boolean)}
+const f1=v=>(Math.round(v*10)/10).toString(),r0=v=>Math.round(v);
+const fm=v=>Number.isInteger(v)?v:f1(v);
+function attP(s){return s.att&&s.att.tw?Math.round(s.att.ta*100/s.att.tw):null}
+
+/* ---------- report ---------- */
+function head(){const sc=$('#sch').value.trim(),ad=$('#adr').value.trim();
+ return`<div class="hd"><div class="hx"><h1>${esc(sc||T('పాఠశాల పేరు','School Name'))}</h1>${ad?`<p>📍 ${esc(ad)}</p>`:''}</div></div>`}
+function dlt(a,b,suf){const d=b-a;return`<span class="dl ${d>0.05?'u':d<-0.05?'d':'z'}">${d>0.05?'▲':d<-0.05?'▼':'='} ${f1(Math.abs(d))}${suf||''}</span>`}
+function donut(e){const seg=GROUPS.map(g=>[e.cnt[g[0]],g[2]]);return`<div class="rgc"><canvas width="420" height="420" data-seg='${JSON.stringify(seg)}'></canvas><div class="ctr"><b>${r0(e.pp)}%</b><span>${T('పాస్','Pass')}</span></div></div>`}
+function gRow(r,j,fail){return`<div class="row${fail&&r.G==='D2'?' fl':''}"><span class="no">${j+1}</span><span class="nm">${fail&&r.G==='D2'?'⚠ ':''}${esc(r.s.name)}</span><span class="gr g${r.K}">${esc(r.G)}</span><span class="mk">${fm(r.m)}</span></div>`}
+function tile(r,j,max,rs){const fl=rs&&r.G==='D2';return`<div class="tile${fl?' fl':''}" style="--g:${GCOL[r.K]}"><div class="tt"><span class="no">${j+1}</span><span class="gr">${esc(r.G)}</span><b class="mk">${fm(r.m)}<small>/${max}</small></b></div><div class="nm">${fl?'⚠ ':''}${esc(r.s.name)}</div><div class="pb"><i style="width:${Math.max(3,r.p)}%"></i></div></div>`}
+function report(sb){const I=info(sb),X=examData(sb),sn=T(I.te,I.en);if(!X.length)return'';
+ const L=X[X.length-1],P=X.length>1?X[X.length-2]:null,cls=$('#cls').value.trim();
+ const css=`--c:${I.c};--cl:${I.c}1f;--rs:${Math.min(40,105/X.length)}mm`;
+ const shineAll=L.nums.filter(r=>r.K==='A'||r.K==='B').sort((a,b)=>b.m-a.m||a.i-b.i);
+ const riseAll=L.nums.filter(r=>r.K==='C'||r.K==='D1'||r.K==='D2').sort((a,b)=>a.m-b.m||a.i-b.i);
+ const g10=is10(),ordAll=L.nums.slice().sort((a,b)=>b.m-a.m||a.i-b.i),nn=Math.max(1,Math.min(10,Math.floor(ordAll.length/2)));
+ const shine=g10?shineAll.slice(0,10):ordAll.slice(0,nn),rise=g10?riseAll.slice(0,10):ordAll.slice(ordAll.length-nn).reverse(),fail=L.cnt.D2,big=sn.length>12?'font-size:2.3em':'';
+ let h=`<div class="pg" style="${css}">${head()}
+ <div class="ti"><div class="tn"><div class="tl">${T('సబ్జెక్ట్ విశ్లేషణ / Subject Analysis','Subject Analysis')}</div><div class="tb" style="${big}">${esc(sn)}</div><div class="te">${EN()?esc(cls):esc(I.en)+(cls?', '+esc(cls):'')}</div></div>
+  <div class="tf"><span>${T('పరీక్షలు:','Exams:')} <b>${X.map(e=>esc(e.k)).join(', ')}</b></span><span>${T('విద్యార్థులు:','Students:')} <b>${S.length}</b></span>${I.p&&is10()?`<span>${T('పబ్లిక్ పరీక్ష:','Public exam:')} <b>${esc(EN()&&I.enp||I.p)}</b></span>`:''}</div></div>
+ <div class="sec dash"><h4>${T('పరీక్షల వారీగా ఫలితాలు','Results exam by exam')} <small>${T('వృత్తంలో రంగులు = గ్రేడ్ల వాటా, మధ్యలో పాస్ శాతం','Ring colours = share of each grade, pass % in the middle')}</small></h4><div class="rings">`;
+ X.forEach((e,j)=>{if(j){const q=X[j-1];h+=`<div class="mvc"><span class="ar">➜</span>${dlt(q.pp,e.pp,'%')}<span>${T('పాస్','Pass')}</span>${dlt(q.ap,e.ap,'%')}<span>${T('సగటు','Avg')}</span></div>`}
+  h+=`<div class="rg">${donut(e)}<div class="en">${esc(e.k)}</div><div class="sm">${EN()?e.pass+' of '+e.nums.length+' passed':e.nums.length+' లో '+e.pass+' పాస్'}</div><div class="sm">${T('సగటు','Average')} ${f1(e.avg)}/${e.max} (${r0(e.ap)}%)</div></div>`});
+ h+=`</div><div class="lgd">${GROUPS.map(g=>`<span style="--g:${g[2]}">${EN()&&g[0]==='D1'?'D1 (borderline pass)':EN()&&g[0]==='D2'?'D2 (fail)':g[1]}</span>`).join('')}</div>
+ <div class="kp"><div><b>${f1(L.avg)}<small>/${L.max}</small></b><span>${esc(L.k)} ${T('తరగతి సగటు','class average')}</span></div>
+  <div><b>${fm(L.hi)}<small>/${L.max}</small></b><span>${T('అత్యధికం:','Highest:')} ${esc(L.top.slice(0,2).map(r=>r.s.name).join(', '))}${L.top.length>2?' +'+(L.top.length-2):''}</span></div>
+  <div><b>${L.cnt.A}</b><span>${T('A1, A2 గ్రేడ్లు','A1, A2 grades')}</span></div>
+  <div><b style="color:${fail?'#cf3a3a':'#1d8f50'}">${fail}</b><span>${T('D2 (ఫెయిల్)','D2 (fail)')}${L.ab.length?`, ${T('గైర్హాజరు','absent')} ${L.ab.length}`:''}</span></div></div></div>
+ <div class="lst sh"><h5>${g10?'⭐ Shining Stars':'⭐ '+T('టాపర్స్','Toppers')} <small>${esc(L.k)}, ${T('టాప్','top')} ${shine.length}</small></h5>${shine.length?`<div class="tg">${shine.map((r,j)=>tile(r,j,L.max)).join('')}</div>`:'<p class="note">'+T('ఈ పరీక్షలో A, B గ్రేడ్లు ఎవరికీ రాలేదు.','No one got an A or B grade in this exam.')+'</p>'}${g10&&shineAll.length>shine.length?`<p class="more">${EN()?`${shineAll.length-shine.length} more students are in A and B grades (${shineAll.length} in total).`:`ఇంకా ${shineAll.length-shine.length} మంది A, B గ్రేడ్లలో ఉన్నారు (మొత్తం ${shineAll.length}).`}</p>`:''}</div>
+ <div class="lst rs"><h5>${g10?'🌱 Rising Stars':'🎯 '+T('శ్రద్ధ అవసరం','Needs attention')} <small>${g10?T('ప్రత్యేక శ్రద్ధ అవసరం, తక్కువ మార్కుల నుంచి','Need special attention, starting from the lowest marks'):T('కింది '+rise.length+' మంది, తక్కువ మార్కుల నుంచి','Lowest '+rise.length+', starting from the lowest marks')}</small></h5>${rise.length?`<div class="tg">${rise.map((r,j)=>tile(r,j,L.max,1)).join('')}</div>`:'<p class="note">'+T('C, D గ్రేడ్లలో ఎవరూ లేరు.','No one is in C or D grades.')+'</p>'}${g10&&riseAll.length>rise.length?`<p class="more">${EN()?`${riseAll.length-rise.length} more students are in C1, C2, D1 grades (${riseAll.length} in total).`:`ఇంకా ${riseAll.length-rise.length} మంది C1, C2, D1 గ్రేడ్లలో ఉన్నారు (మొత్తం ${riseAll.length}).`}</p>`:''}${fail?'<p class="more" style="color:#b03024">'+T('⚠ ఎరుపు టైల్ = D2, ఫెయిల్. వీరితో వెంటనే మొదలుపెట్టండి.','⚠ Red tile = D2, fail. Start with these students immediately.')+'</p>':''}</div>
+ ${L.ab.length?`<div class="ab">${T('గైర్హాజరు','Absent')} (${esc(L.k)}): ${esc(L.ab.map(r=>r.s.name).join(', '))}</div>`:''}
+ </div>`;
+ /* ---- page 2 ---- */
+ h+=`<div class="pg" style="${css}"><div class="ph"><span>${esc($('#sch').value.trim()||'')}</span><span><b>${esc(sn)}</b> ${T('విశ్లేషణ, పేజీ 2','analysis, page 2')}</span></div>`;
+ h+=` <div class="sec"><h4>${T('🎯 గ్రేడ్ల వారీగా విద్యార్థుల సంఖ్య','🎯 Number of students by grade')}</h4><table class="gt"><tr><th>${T('పరీక్ష','Exam')}</th>${SUBG.map(g=>`<th${g==='D2'?' class="f"':''}>${g}</th>`).join('')}<th>${T('గైర్హాజరు','Absent')}</th><th>${T('పాస్ %','Pass %')}</th></tr>${X.map(e=>`<tr><td>${esc(e.k)}</td>${SUBG.map(g=>`<td>${e.sc[g]||'–'}</td>`).join('')}<td>${e.ab.length||'–'}</td><td><b>${f1(e.pp)}</b></td></tr>`).join('')}</table></div>`;
+ if(P){const both=[];L.nums.forEach(r=>{const q=P.nums.find(x=>x.i===r.i);if(q)both.push({s:r.s,a:q.m,b:r.m,ga:q.G,gb:r.G,d:r.p-q.p,dm:r.m-q.m})});
+  const same=P.max===L.max,upA=both.filter(x=>x.d>0).sort((a,b)=>b.d-a.d),dnA=both.filter(x=>x.d<0).sort((a,b)=>a.d-b.d),st=both.length-upA.length-dnA.length,n=both.length||1;
+  const up=upA.slice(0,g10?5:10),dn=dnA.slice(0,g10?5:10),mx=Math.max(1,...up.concat(dn).map(x=>Math.abs(x.d)));
+  const dv=x=>same?(x.dm>0?'+':'−')+fm(Math.abs(x.dm)):(x.d>0?'+':'−')+r0(Math.abs(x.d))+'%';
+  const cr=(x,dn)=>{const at=attP(x.s);return`<div class="cr"><span class="nm">${esc(x.s.name)}</span><span class="ft">${esc(P.k)} ${fm(x.a)} (${esc(x.ga)}) ➜ ${esc(L.k)} ${fm(x.b)} (${esc(x.gb)})</span><div class="br"><i style="width:${Math.abs(x.d)*45/mx}%"></i><b>${dn?'▼':'▲'} ${dv(x)} ${T('మార్కులు','marks')}</b>${dn&&at!=null?`<span class="ft">${T('హాజరు','Attendance')} ${at}%</span>`:''}</div></div>`};
+  h+=`<div class="sec"><h4>${T('📊 పరీక్ష నుంచి పరీక్షకు మార్పు','📊 Change from exam to exam')} <small>${esc(P.k)} ➜ ${esc(L.k)}, ${both.length} ${T('మంది','students')}</small></h4>
+  <div class="mv">${upA.length?`<i style="width:${upA.length*100/n}%;background:#1d8f50">${upA.length*100/n>=10?T('▲ పెరిగినవారు ','▲ Improved ')+upA.length:upA.length}</i>`:''}${st?`<i style="width:${st*100/n}%;background:#9aa1b5">${st*100/n>=12?T('= మార్పు లేదు ','= No change ')+st:st}</i>`:''}${dnA.length?`<i style="width:${dnA.length*100/n}%;background:#cf3a3a">${dnA.length*100/n>=10?T('▼ తగ్గినవారు ','▼ Dropped ')+dnA.length:dnA.length}</i>`:''}</div>
+  <div class="two"><div class="chg up"><h5>${EN()?`📈 Top ${up.length} improvers`:`📈 ఎక్కువ మెరుగుపడిన ${up.length} మంది`}</h5>${up.length?up.map(x=>cr(x)).join(''):'<p class="note">'+T('ఎవరి మార్కులూ పెరగలేదు.','No one’s marks went up.')+'</p>'}<ul class="tip"><li>${T('ప్రార్థనా సమావేశంలో పేర్లు చెప్పి అభినందించండి','Announce their names and appreciate them at the morning assembly')}</li><li>${T('తదుపరి పరీక్షకు ఒక గ్రేడ్ పైకి లక్ష్యం ఇవ్వండి','Set a target of one grade higher for the next exam')}</li></ul></div>
+  <div class="chg dn"><h5>${EN()?`📉 Top ${dn.length} drops`:`📉 ఎక్కువ తగ్గిన ${dn.length} మంది`}</h5>${dn.length?dn.map(x=>cr(x,1)).join(''):'<p class="note">'+T('ఎవరి మార్కులూ తగ్గలేదు.','No one’s marks went down.')+'</p>'}<ul class="tip"><li>${T('విడిగా మాట్లాడి కారణం తెలుసుకోండి: ఆరోగ్యం, హాజరు, ఇంటి పరిస్థితి','Talk to them separately and find the reason: health, attendance, situation at home')}</li><li>${T('హాజరు తక్కువ ఉంటే తల్లిదండ్రులకు తెలియజేయండి','If attendance is low, inform the parents')}</li><li>${T('తగ్గిన చాప్టర్లు మళ్ళీ చెప్పి చిన్న టెస్ట్ పెట్టండి','Re-teach the chapters where marks dropped and give a short test')}</li></ul></div></div></div>`}
+ else h+=`<div class="sec"><h4>${T('📊 పరీక్ష నుంచి పరీక్షకు మార్పు','📊 Change from exam to exam')}</h4><p class="note">${EN()?`So far only one exam (${esc(L.k)}) has marks. Once the second exam’s marks are added in Excel, the students who improved or dropped the most will appear here.`:`ఇప్పటివరకు ఒక్క పరీక్ష (${esc(L.k)}) మార్కులు మాత్రమే ఉన్నాయి. రెండో పరీక్ష మార్కులు Excel లో చేర్చిన తర్వాత ఎక్కువ మెరుగుపడిన, ఎక్కువ తగ్గిన విద్యార్థులు ఇక్కడ వస్తారు.`}</p></div>`;
+ if(!g10){h+=`<div class="sec"><h4>${T('📝 ఈ సబ్జెక్ట్ బాగా చదవడానికి సూచనలు','📝 Tips to study this subject well')}</h4><div class="two"><div><div class="sub">${T('✅ మంచి అలవాట్లు','✅ Good study habits')}</div><ul class="ez">${(EN()&&I.gzen||I.gz||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
+  <div><div class="sub">${T('🏫 ప్రత్యేక శిక్షణ','🏫 Special coaching')}</div><ul class="ez">${(EN()?GEN_EN:GEN).map(x=>`<li>${esc(x.replace(/Rising Stars( కు)?/,EN()?'students who need attention':'శ్రద్ధ అవసరమైన పిల్లలకు'))}</li>`).join('')}</ul></div></div></div>`}else{
+ const bp0=is10()?I.bp.slice():[].sort((a,b)=>b[1]-a[1]),bp=EN()&&I.enbp?bp0.map((x,i)=>[I.enbp[i]||x[0],...x.slice(1)]):bp0,hot=bp.slice(0,3).map(x=>x[0]),mx=Math.max(1,...bp.map(x=>x[1]+(x[2]||0)));
+ h+=`<div class="sec"><h4>${T('🌱 Rising Stars కోసం కార్యాచరణ ప్రణాళిక','🌱 Action plan for Rising Stars')} <small>${EN()?`${riseAll.length} students${fail?`, of whom D2 ${fail}`:''}; based on the AP SSC 2026-27 blueprint`:`${riseAll.length} మంది${fail?`, వీరిలో D2 ${fail}`:''}; AP SSC 2026-27 బ్లూప్రింట్ ఆధారంగా`}</small></h4>`;
+ if(bp.length)h+=`<div class="sub" style="margin-top:0">${T('చాప్టర్ల వారీ వెయిటేజ్ (మార్కులు): ముదురు రంగు ఉన్నవి ముందు చదివించండి','Chapter-wise weightage (marks): have the dark-coloured ones studied first')}</div><div class="bp">${bp.map(x=>`<div class="bpr${hot.includes(x[0])?' hot':''}"><span class="nm">${esc(x[0])}</span><span class="bb"><i style="width:${x[1]*6/mx}em"></i><span>${x[1]}${x[2]?' (+'+x[2]+')':''}</span></span></div>`).join('')}</div>${bp.some(x=>x[2])?'<p class="note">'+T('(+ ) = ఛాయిస్ ప్రశ్నల అదనపు మార్కులు','(+ ) = extra marks from choice questions')+'</p>':''}`;
+ h+=`<div class="two" style="margin-top:.4em"><div><div class="sub">${T('✅ సులభంగా మార్కులు వచ్చే భాగాలు','✅ Parts where marks come easily')}</div><ul class="ez">${(EN()&&I.enez||I.ez).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
+  <div><div class="sub">${T('🏫 ప్రత్యేక శిక్షణ','🏫 Special coaching')}</div><ul class="ez">${(EN()?GEN_EN:GEN).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></div>`;
+ if(is10())h+=`<div class="msn"><div class="mh">${T('🎯 మిషన్ మార్చ్ 2027 ప్రణాళిక','🎯 Mission March 2027 plan')}</div><ol>
+  <li>${T('మిషన్ మార్చ్ 2027 షెడ్యూల్ ప్రకారం ప్రతి టెస్ట్ అత్యంత సమర్థవంతంగా అమలు చేయడం','Conduct every test as effectively as possible according to the Mission March 2027 schedule')}</li>
+  <li>${EN()?`Make students aware of the blueprint of ${esc(sn)} released by the government`:`ప్రభుత్వం విడుదల చేసిన ${esc(sn)} బ్లూప్రింట్‌పై విద్యార్థులకు అవగాహన కల్పించడం`}</li>
+  <li>${EN()?`Have students practise ${esc(sn)} model papers regularly`:`${esc(sn)} మోడల్ పేపర్లు క్రమం తప్పకుండా సాధన చేయించడం`}</li>
+  <li>${T('ఎక్కువ వెయిటేజ్ ఉన్న చాప్టర్లపై ప్రత్యేక శ్రద్ధ','Give special attention to the chapters with high weightage')}${bp.length?': '+esc(bp.slice(0,3).map(x=>x[0]).join(', ')):''}</li></ol>
+  <p>${T('ఈ విధంగా Rising Stars ను Shining Stars గా మార్చడానికి అవకాశం ఉంటుంది.','In this way there is a chance to turn Rising Stars into Shining Stars.')}</p></div></div>`;
+ }
+ h+=`<div class="sig"><div>${T('సబ్జెక్ట్ ఉపాధ్యాయుని సంతకం','Subject teacher’s signature')}</div><small>${T('తేదీ:','Date:')} ${new Date().toLocaleDateString('en-GB')}</small><div>${T('ప్రధానోపాధ్యాయుని సంతకం','Head Master’s signature')}</div></div></div>`;
+ return h}
+
+/* ---------- drawing / fitting ---------- */
+function rings(root){root.querySelectorAll('canvas[data-seg]').forEach(cv=>{const seg=JSON.parse(cv.dataset.seg),x=cv.getContext('2d'),W=cv.width,c=W/2,r=W/2-34,tot=seg.reduce((a,s)=>a+s[0],0)||1;
+ x.clearRect(0,0,W,W);x.lineWidth=58;x.strokeStyle='#eceef4';x.beginPath();x.arc(c,c,r,0,2*Math.PI);x.stroke();
+ let a=-Math.PI/2;const gap=seg.filter(s=>s[0]).length>1?.025:0;
+ seg.forEach(s=>{if(!s[0])return;const b=a+2*Math.PI*s[0]/tot;x.strokeStyle=s[1];x.beginPath();x.arc(c,c,r,a+gap/2,b-gap/2);x.stroke();
+  const m=(a+b)/2;if(s[0]/tot>=.06){x.fillStyle='#fff';x.font='800 30px "Noto Sans",sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(String(s[0]),c+r*Math.cos(m),c+r*Math.sin(m))}a=b});
+ x.lineWidth=3;x.strokeStyle='#dfe3ee';x.beginPath();x.arc(c,c,r-44,0,2*Math.PI);x.stroke()})}
+function fitHead(root){root.querySelectorAll('.hd h1').forEach(h=>{const lines=f=>h.offsetHeight/(f*1.3);let f=34;h.style.fontSize=f+'px';while(lines(f)>1.2&&f>22){f--;h.style.fontSize=f+'px'}
+ if(lines(f)>1.2){f=28;h.style.fontSize=f+'px';while(lines(f)>2.2&&f>14){f--;h.style.fontSize=f+'px'}}
+ const p=h.nextElementSibling;if(p)p.style.fontSize=Math.max(16,Math.min(22,f*.72))+'px'})}
+function fit(root){fitHead(root);root.querySelectorAll('.pg').forEach(pg=>{let f=13;pg.style.setProperty('--fs',f+'px');while(pg.scrollHeight>pg.clientHeight+1&&f>6){f-=.25;pg.style.setProperty('--fs',f+'px')}})}
+function zoom(){const z=Math.min(1,(($('#pvw').clientWidth||800)-2)/794);document.documentElement.style.setProperty('--z',z)}
+window.addEventListener('resize',()=>{if(!$('#prev').hidden)zoom()});
+const ready=()=>document.fonts?document.fonts.ready:Promise.resolve();
+async function paint(html){const pv=$('#pv');pv.innerHTML=html;zoom();await ready();fit(pv);rings(pv)}
+async function show(sb,quiet){CUR=sb;const I=info(sb);$('#pvT').textContent=I.en+' Analysis';$('#prev').hidden=false;
+ document.querySelectorAll('.st').forEach(b=>b.setAttribute('aria-pressed',b.dataset.n===sb.n?'true':'false'));
+ await paint(report(sb));if(!quiet)$('#prev').scrollIntoView({behavior:'smooth',block:'start'})}
+
+/* ---------- PDF ---------- */
+const CAP=n=>window.claude&&claude.use?claude.use(n).catch(()=>null):Promise.resolve(null);
+const DL=CAP('downloads');const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function savePdf(el,filename){
+ const o={margin:0,filename,image:{type:'jpeg',quality:.98},html2canvas:{scale:3.2,useCORS:true,scrollY:0},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css']}};
+ const d=await Promise.race([DL,wait(1500).then(()=>null)]);
+ if(d){const blob=await html2pdf().set(o).from(el).outputPdf('blob');try{await d.save({filename,data:blob});return}catch(e){const c=e&&e.code;if(c==='declined')return;if(c==='rate_limited'){alert('Please wait a moment and tap again.');return}if(c!=='extension_not_enabled'&&c!=='rejected_extension'&&c!=='not_granted')throw e;alert('Not allowed to save a PDF here. Tap 🖨 Print and choose Save as PDF.');return}}
+ await html2pdf().set(o).from(el).save()}
+async function pdfRun(btn,html,filename){if(!window.html2pdf){alert('PDF library failed to load. Check your internet and reload the page, or use 🖨 Print instead.');return}
+ const t=btn.textContent;btn.disabled=true;btn.textContent='Preparing…';document.body.classList.add('out');
+ try{if(html)await paint(html);else{fit($('#pv'));rings($('#pv'))}await wait(120);await savePdf($('#pv'),filename)}catch(e){alert('Could not create the PDF: '+(e.message||e)+'. Use 🖨 Print → Save as PDF instead.')}
+ document.body.classList.remove('out');btn.disabled=false;btn.textContent=t;if(html&&CUR)await paint(report(CUR));else{zoom();fit($('#pv'));rings($('#pv'))}}
+const fn=s=>(s||'subject').replace(/[^\wఀ-౿]+/g,'_');
+$('#dl').onclick=e=>CUR&&pdfRun(e.currentTarget,null,fn(info(CUR).en)+'_Subject_Analysis.pdf');
+$('#pr').onclick=()=>window.print();
+$('#allPdf').onclick=async e=>{const ok=SUBS.filter(sb=>examData(sb).length);if(!ok.length)return;if(!CUR){CUR=ok[0];$('#prev').hidden=false;$('#pvT').textContent='All Subjects'}
+ await pdfRun(e.currentTarget,ok.map(report).join(''),'All_Subjects_Analysis.pdf')};
+
+/* ---------- loading ---------- */
+let ALLS=[];
+const is10=()=>{const c=String(window.SSAT_CLS||'');return !c||/(^|\D)10(\D|$)/.test(c)};
+const setCls=c=>{if(c&&$('#cls'))$('#cls').value='Class '+c};
+function pickCls(c){S=ALLS.filter(s=>s.c===c);window.SSAT_CLS=c;setCls(c);
+ $('#clsW').querySelectorAll('.cbt').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c?'true':'false'));
+ CUR=null;$('#prev').hidden=true;$('#pv').innerHTML='';drawSubs();
+ document.querySelectorAll('#subs .st').forEach(b=>{if(/No marks/i.test(b.textContent))b.hidden=true})}
+function err(m){const e=$('#err');e.textContent=m;e.style.display=m?'block':'none'}
+function drawSubs(){SUBS=subjects();const el=$('#subs');
+ if(!SUBS.length){el.innerHTML='<p class="empty">No subject marks found in this file.</p>';$('#allW').hidden=true;return}
+ el.innerHTML=SUBS.map((sb,j)=>{const I=info(sb),X=examData(sb),L=X[X.length-1];return`<button class="st" style="--c:${I.c}" data-j="${j}" data-n="${esc(sb.n)}" aria-pressed="false"${X.length?'':' disabled'}><span><b>${esc(T(I.te,I.en))}</b><small>${EN()?'':esc(I.en)}</small></span><em>${L?esc(L.k)+' pass '+r0(L.pp)+'%':'No marks'}</em></button>`}).join('');
+ el.querySelectorAll('.st').forEach(b=>b.onclick=()=>show(SUBS[+b.dataset.j]));$('#allW').hidden=false}
+async function loadFile(f){if(!f)return;err('');$('#ok').textContent='Reading '+f.name+'…';
+ try{let res;
+  if(/\.(csv|tsv|txt)$/i.test(f.name)&&!window.XLSX)res=tryAll([txtRows(await f.text())]);
+  else{res=await SSAT.load(await f.arrayBuffer())}
+  ALLS=res.stu;S=res.stu;E=res.ex;$('#ok').textContent=`✔ Loaded ${S.length} students · exams with marks: ${E.map(e=>e.k).join(', ')}`;
+  const cs=(res.meta&&res.meta.classes||[]).filter(Boolean),cw=$('#clsW');
+  if(cs.length>1){cw.innerHTML='<span>Class:</span>'+cs.map((c,i)=>`<button type="button" class="cbt" data-c="${esc(c)}" aria-pressed="${i?'false':'true'}">Class ${esc(c)}</button>`).join('');cw.hidden=false;
+    cw.querySelectorAll('.cbt').forEach(b=>b.onclick=()=>pickCls(b.dataset.c));pickCls(cs[0]);return}
+  cw.hidden=true;setCls(cs[0]||'');CUR=null;$('#prev').hidden=true;$('#pv').innerHTML='';drawSubs()}
+ catch(e){S=[];E=[];$('#ok').textContent='';err('Could not read this file: '+(e.message||e))}}
+$('#file').addEventListener('change',ev=>{const f=ev.target.files&&ev.target.files[0];loadFile(f).finally(()=>{ev.target.value=''})});
+const dz=$('#dz');['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)loadFile(f)});
+function sheetIdFromUrl(u){const m=u.match(/\/d\/([a-zA-Z0-9-_]+)/);return m?m[1]:(/^[a-zA-Z0-9-_]{20,}$/.test(u.trim())?u.trim():null)}
+$('#g_go').onclick=async()=>{const u=$('#g_url').value.trim();if(!u){err('Please paste a Google Sheet link.');return}
+ const id=sheetIdFromUrl(u);if(!id){err('⚠ This link does not look right.');return}
+ const btn=$('#g_go');btn.disabled=true;err('');$('#ok').textContent='Loading from Google Sheet…';
+ try{const r=await fetch(`https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`);if(!r.ok)throw new Error('HTTP '+r.status);
+  const buf=await r.arrayBuffer();await loadFile(new File([buf],'GoogleSheet.xlsx'))}
+ catch(e){$('#ok').textContent='';err('⚠ Could not load the Google Sheet directly (check sharing settings). Please download it as .xlsx (File ▸ Download) and upload it above instead.')}
+ finally{btn.disabled=false}};
+;(function(){const d=drawSubs;drawSubs=function(){const r=d.apply(this,arguments);document.querySelectorAll('#subs .st').forEach(b=>{if(b.disabled||/No marks/i.test(b.textContent))b.hidden=true});
+  const qs=new URLSearchParams(location.search).get('sub');if(qs&&!window.__subPicked){const t=[...document.querySelectorAll('#subs .st')].find(b=>b.dataset.n===qs&&!b.disabled);if(t){window.__subPicked=1;setTimeout(()=>t.click(),60)}}
+  return r}})();
+</script>
+<script>
+(function () {
+  var T = window.SMS_TOOL || { tabs: [] }, tool = 'sa';
+  var css = document.createElement('style');
+  css.textContent = '.ssat-home{display:block;background:#1f5fbf;color:#fff!important;font:600 14.5px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:11px 16px;text-decoration:none!important;position:relative;z-index:50}' +
+    '.ssat-one #setup>.panel:first-child,.ssat-one #setp,.ssat-one #dz,.ssat-one #file,.ssat-one #dz~div:not(#err):not(#ok),.ssat-one .lsw{display:none!important}' +
+    '.ssat-one #setup #ok{font-weight:700;color:#2E7D32}.ssat-flash{outline:3px solid #EE8A2E!important;outline-offset:3px;border-radius:6px}#allW[hidden]{display:none!important}' +
+    'a.home[href]{display:none!important}' +   /* the old site's own Home bar: the bar above replaces it */
+    '@media print{.ssat-home{display:none!important}}';
+  document.head.appendChild(css);
+  var bar = document.createElement('a');
+  bar.className = 'ssat-home'; bar.target = '_top'; bar.href = T.appUrl || '#';
+  bar.textContent = '← ' + (T.school || 'School Management System') + ' · ' + (T.title || '');
+  document.body.insertBefore(bar, document.body.firstChild);
+  // links to other pages of the old site → pages of this app
+  Array.prototype.forEach.call(document.querySelectorAll('a[href]'), function (a) {
+    var h = a.getAttribute('href');
+    if (/^index\.html/.test(h)) { a.href = T.appUrl || '#'; a.target = '_top'; }
+    if (/^attendance-tracker\.html/.test(h)) { a.href = (T.appUrl || '') + '?tool=at'; a.target = '_top'; }
+  });
+  function setVal(sel, v) {
+    var el = document.querySelector(sel); if (!el || !v) return;
+    el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  // English only: choose English and hide the Telugu / English switches
+  var lsel = document.getElementById('lang');
+  if (lsel && lsel.tagName === 'SELECT') { lsel.value = 'en'; lsel.dispatchEvent(new Event('change', { bubbles: true })); var lw = lsel.closest('label') || lsel.parentNode; if (lw) lw.style.display = 'none'; }
+  var enBtn = document.querySelector('[data-l="en"]'); if (enBtn) enBtn.click();
+  Array.prototype.forEach.call(document.querySelectorAll('.lsw, #lsw'), function (x) { x.style.display = 'none'; });
+  if (tool === 'rc' || tool === 'dpc') setVal('#school', T.school);
+  if (tool === 'sa') { setVal('#sch', T.school); setVal('#adr', T.address); }
+  var one = tool === 'rc' || tool === 'dpc' || tool === 'sa';
+  if (one) document.documentElement.classList.add('ssat-one');
+  if (!T.tabs || !T.tabs.length) {
+    var e0 = document.getElementById('err') || document.getElementById('need');
+    if (e0) { e0.hidden = false; e0.style.display = 'block'; e0.textContent = T.message || 'No marks yet for your classes. Enter marks in the School Management System first.'; }
+    return;
+  }
+  if (!one) return;   // dashboards and rank sheets read the file themselves (smsGet)
+  window.SMS_READY.then(function (rec) {
+    if (!rec || typeof window.loadFile !== 'function') return;
+    return Promise.resolve(window.loadFile(new File([rec.buf], rec.name)));
+  }).catch(function (err) {
+    var e1 = document.getElementById('err'); if (e1) { e1.textContent = String(err && err.message || err); e1.style.display = 'block'; }
+  });
+})();
+</script>
+</body></html>
