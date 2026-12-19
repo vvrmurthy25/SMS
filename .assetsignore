@@ -1,0 +1,24 @@
+# not part of the website: kept in the repository only
+.git
+.github
+node_modules
+wrangler.jsonc
+.assetsignore
+README.md
+*.gs
+*.py
+Index.html
+ModulesJs.html
+ParentPage.html
+config.smartschoolhub.js
+attendance-tracker.html
+class-dashboard.html
+progress-card.html
+rank-sheets.html
+report-card.html
+school-dashboard.html
+subject-analysis.html
+bridge.js
+dash-lib.js
+ssat-en.js
+ssat-sheet.js
