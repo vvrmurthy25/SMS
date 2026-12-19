@@ -1,0 +1,35 @@
+# Publishes the website (the web/ folder) to the Cloudflare Pages project "smartschoolhub"
+# (https://smartschoolhub.pages.dev), the same as dragging the zip in by hand.
+#
+# Runs by itself when something in web/ changes on the main branch,
+# and by hand: Actions -> "Deploy to Cloudflare Pages" -> Run workflow.
+#
+# Needs two repository secrets (Settings -> Secrets and variables -> Actions):
+#   CLOUDFLARE_API_TOKEN   a Cloudflare API token with "Cloudflare Pages: Edit"
+#   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account that holds the "smartschoolhub" project
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['web/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish web/ to smartschoolhub.pages.dev
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy web --project-name=smartschoolhub --branch=main --commit-dirty=true
