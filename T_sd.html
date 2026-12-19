@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-smst="dash">
 <head>
 <!--SMS_TOOL_DATA-->
 <script>
@@ -115,6 +115,7 @@ svg text{font-family:var(--body)}
 .legend2{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:.84rem;font-weight:700;color:var(--muted)}.legend2 i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px}
 .crit{border-color:#7F1D1D;background:color-mix(in srgb,#B91C1C 18%,transparent)}
 </style>
+<link rel="stylesheet" href="sms-tools.css">
 </head>
 <body>
 <a class="home" href="index.html">← Smart School AI Tools (Home)</a>
@@ -615,5 +616,7 @@ function build(){
   });
 })();
 </script>
+<!-- on-screen look of the controls (not the papers); last so it comes after the styles added while loading -->
+<link rel="stylesheet" href="sms-tools.css">
 </body>
 </html>

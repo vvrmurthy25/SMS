@@ -12,6 +12,7 @@ window.SMSCore = function (G) {
   var HtmlService = G.HtmlService;
   var ContentService = G.ContentService;
   var Logger = G.Logger;
+  var SMSDrive = G.SMSDrive || { myDataFiles: function () { return []; } };   // the signed-in user's own school files in Drive
 /**
  * School Management System — main app (server side)
  * Version: sms-app-v1-2026-12-04
@@ -26,7 +27,7 @@ window.SMSCore = function (G) {
  *   "SMS Private (HM only) – <school>"  Aadhaar, caste, staff particulars, parent passwords
  */
 
-const VERSION = 'sms-v4-2026-12-12';
+const VERSION = 'sms-v4-2026-12-15';
 // ↓↓↓ Paste the Licence Server web-app URL here (ends with /exec) ↓↓↓
 const LICENCE_URL = (window.SMS_CONFIG || {}).LICENCE_URL || 'PASTE_LICENCE_SERVER_WEB_APP_URL_HERE';
 const GRACE_DAYS = 3;
@@ -279,29 +280,41 @@ function callLicence_(body) {
 }
 function callLicenceSafe_(body) {
   try { return callLicence_(body); }
-  catch (e) { return { ok: false, reason: 'network', message: 'Could not reach the permission server: ' + e.message }; }
+  catch (e) { if (/Loading from Google/.test(String(e && e.message))) throw e;      // still fetching: not an answer yet
+    return { ok: false, reason: 'network', message: 'Could not reach the permission server: ' + e.message }; }
 }
 
-// checked at most every 6 hours per user; 3 days of grace if the server can't be reached
-function licence_(email, udise, key) {
+// checked at most every 6 hours per user; 3 days of grace if the sign-in list can't be reached.
+// The list can stop a school ("blocked"). A Gmail the list does not know yet is not refused here:
+// the school's own file decides (Head Master in Settings, teachers in the Staff list).
+function licence_(email, udise) {
   const cache = CacheService.getUserCache();
   const ck = 'lic_' + udise;
-  if (cache.get(ck) === 'ok') return { ok: true };
   const up = PropertiesService.getUserProperties();
+  const sameList = up.getProperty('LIST_URL') === LICENCE_URL;      // a changed address = a newly installed list: ask it at once
+  const hit = sameList ? cache.get(ck) : null;
+  if (hit === 'ok') return { ok: true };
+  if (hit === 'unk') return { ok: true, unknown: true };
+  // Checked a short while ago (within the days of grace)? Then the school opens at once, and the page asks the sign-in list
+  // again in the background (sms-google.js, licenceRefresh). Nobody waits on the list just to open their school.
+  if (sameList && Date.now() - Number(up.getProperty('LIC_OK_AT') || 0) < GRACE_DAYS * 86400000) return { ok: true, due: true };
   let r;
   try {
-    r = key ? callLicence_({ action: 'check', udise: udise, key: key, email: email })
-            : callLicence_({ action: 'school', udise: udise, email: email });
+    r = callLicence_({ action: 'login', udise: udise, email: email });
   } catch (e) {
+    if (/Loading from Google/.test(String(e && e.message))) throw e;
     const last = Number(up.getProperty('LIC_OK_AT') || 0);
-    if (Date.now() - last < GRACE_DAYS * 86400000) return { ok: true, warn: 'Permission server not reachable now; working on the last check.' };
-    return { ok: false, message: 'Cannot reach the permission server, and the last successful check is older than ' + GRACE_DAYS + ' days.' };
+    if (Date.now() - last < GRACE_DAYS * 86400000) return { ok: true, warn: 'Sign-in list not reachable now; working on the last check.' };
+    return { ok: false, message: 'Cannot reach the sign-in list, and the last successful check is older than ' + GRACE_DAYS + ' days.' };
   }
   if (r && r.ok) {
+    if (r.udise && r.udise !== udise) return { ok: false, message: 'This Gmail is not registered for this school any more.' };
     cache.put(ck, 'ok', RECHECK_SEC);
     up.setProperty('LIC_OK_AT', String(Date.now()));
+    up.setProperty('LIST_URL', LICENCE_URL);
     return { ok: true };
   }
+  if (r && r.reason === 'unknown') return { ok: true, unknown: true, fresh: true };      // ctx_ decides what to remember
   return { ok: false, message: (r && r.message) || 'Permission denied.' };
 }
 
@@ -315,19 +328,53 @@ function parseTeaches_(s) {
   }).filter(Boolean);
 }
 
+// A teacher's own subject(s): "Main subject" in the staff list (several may be written with commas), the subject in the
+// designation ("SA Maths"), and the subjects of the "Teaches" list. Names are matched the way the school writes its subjects
+// (Mathematics = Maths, Physical Science = PS, Social Studies = Social …).
+function canonSubj_(x) {
+  const u = String(x === undefined || x === null ? '' : x).toUpperCase().replace(/\s+/g, ' ').trim();
+  if (!u) return '';
+  return String(SUBJ_ALIAS[u] || SUBJ_ALIAS[u.replace(/\./g, '')] || u).toLowerCase();
+}
+function ownSubjects_(me) {
+  if (!me) return [];
+  const out = [];
+  const add = x => { const k = canonSubj_(x); if (k && out.indexOf(k) < 0) out.push(k); };
+  String(me.Subject || '').split(/,|&|\/|\+|\band\b/i).forEach(add);
+  add(desigSubject_(me.Designation));
+  parseTeaches_(me.Teaches).forEach(t => add(t.subject));
+  return out;
+}
+
 function ctx_() {
   const email = me_();
   const up = PropertiesService.getUserProperties();
   const dbId = up.getProperty('DB_ID');
-  if (!dbId) return { state: 'new', email: email };
+  if (!dbId) {
+    const a = autoEnter_(email);
+    if (a.state !== 'ok') return a;
+    return ctx_();
+  }
   let ss;
   try { ss = SpreadsheetApp.openById(dbId); }
-  catch (e) { return { state: 'noaccess', email: email, message: 'This Gmail can no longer open the school data. Ask the HM.' }; }
+  catch (e) { if (/Loading from Google/.test(String(e && e.message))) throw e;
+    const hm = up.getProperty('ROLE_HINT') === 'hm';
+    return { state: 'noaccess', email: email, hm: hm, udise: up.getProperty('UDISE') || '', message: hm ? 'Google has to be allowed to open the school file with this Gmail.' : 'This Gmail can no longer open the school data. Ask the HM.' }; }
   const settings = readSettings_(ss);
   const udise = settings.UDISE || up.getProperty('UDISE') || '';
   const isHM = !!settings.HMEmail && settings.HMEmail.toLowerCase() === email;
-  const lic = licence_(email, udise, isHM ? (up.getProperty('KEY') || '') : '');
+  const lic = licence_(email, udise);
   if (!lic.ok) return { state: 'stopped', email: email, message: lic.message };
+  if (lic.unknown && lic.fresh) {
+    const cache = CacheService.getUserCache();
+    if (isHM && /^\d{11}$/.test(udise)) {       // an older school the list does not know yet: add it, and send its teachers again
+      const reg = callLicenceSafe_({ action: 'register', udise: udise, email: email, school: settings.SchoolName || '', dbId: dbId,
+        hmName: settings.HMName || '', hmPhone: settings.HMPhone || '', address: settings.Address || '' });
+      if (reg.ok) { cache.put('lic_' + udise, 'ok', RECHECK_SEC); up.setProperty('LIST_URL', LICENCE_URL); up.setProperty('SYNC_DUE', '1'); }
+      else if (reg.reason === 'taken' || reg.reason === 'blocked' || reg.reason === 'not_approved') return { state: 'stopped', email: email, message: reg.message || 'This school cannot be opened.' };
+      else cache.put('lic_' + udise, 'unk', 600);
+    } else { cache.put('lic_' + udise, 'unk', 600); up.setProperty('LIST_URL', LICENCE_URL); }
+  }
   const staff = rows_(ss, 'Staff');
   const me = staff.find(r => String(r.Gmail).toLowerCase() === email && r.Active !== 'No') || null;
   if (!isHM && !me) return { state: 'notstaff', email: email, message: 'This Gmail is not in the active staff list of this school.' };
@@ -335,6 +382,7 @@ function ctx_() {
     state: 'ok', email: email, ss: ss, settings: settings, udise: udise, isHM: isHM, staff: me,
     ct: me && me.ClassTeacherOf ? me.ClassTeacherOf : '',
     teaches: parseTeaches_(me ? me.Teaches : ''),
+    subjects: ownSubjects_(me),          // marks entry: the own subject in any class
     deo: !!(me && /\bDEO\b/i.test(me.Roles)),
     fees: !!(me && /\bFEES\b/i.test(me.Roles)),
     lib: !!(me && /\bLIB\b/i.test(me.Roles)),
@@ -359,11 +407,22 @@ const P = {
   hmTransport: c => c.isHM && c.settings.SW_Transport === 'ON',
   hmPayroll: c => c.isHM && c.settings.SW_Payroll === 'ON',
   hmCt: c => c.isHM || !!c.ct,
+  hmDeoCt: c => c.isHM || c.deo || !!c.ct,       // HM, data entry, or a class teacher (own class only: see ownOnly_)
   section: (c, cls, sec) => c.isHM || c.deo || c.ct === secKey_(cls, sec),
   sectionFull: (c, cls, sec) => c.isHM || c.ct === secKey_(cls, sec),           // HM or that class teacher
+  // marks entry: HM / data entry; the class teacher for every subject of the own class; any teacher for the own subject in any class
   marks: (c, cls, sec, subj) => P.section(c, cls, sec) ||
-    c.teaches.some(t => t.cls === String(cls) && t.sec === String(sec) && t.subject === subj)
+    c.teaches.some(t => t.cls === String(cls) && t.sec === String(sec) && t.subject === subj) ||
+    (c.subjects || []).indexOf(canonSubj_(subj)) >= 0
 };
+
+// A class teacher (not HM, not data entry) works only inside the own class: {cls, sec}, otherwise null.
+function ownOnly_(c) {
+  if (c.isHM || c.deo || !c.ct) return null;
+  const i = c.ct.lastIndexOf('-');
+  return { cls: c.ct.slice(0, i), sec: c.ct.slice(i + 1) };
+}
+function inOwn_(own, r) { return r.Class === own.cls && r.Section === own.sec; }
 
 /* ======================================================================
  * Single entry point used by the page: google.script.run.api(action, payload)
@@ -385,15 +444,19 @@ function api(action, payload) {
 }
 
 function boot_(c) {
-  if (c.state !== 'ok') return { state: c.state, email: c.email, message: c.message || '' };
+  if (c.state !== 'ok') return { state: c.state, email: c.email, message: c.message || '', reason: c.reason || '', choose: c.choose || null, hmNoFile: c.hmNoFile || null };
+  // the teachers' Gmails are sent to the sign-in list once a day: after the dashboard is on the screen, not before it (staffSyncNow)
+  const syncDue = c.isHM && (PropertiesService.getUserProperties().getProperty('SYNC_DUE') === '1' || Date.now() - Number(c.settings.StaffSyncAt || 0) > 86400000);
   const s = c.settings;
   return {
-    state: 'ok', email: c.email, version: VERSION, warn: c.licWarn, appUrl: appUrl_(),
+    state: 'ok', email: c.email, version: VERSION, warn: c.licWarn, appUrl: appUrl_(), syncDue: syncDue, udise: c.udise,
+    hm: c.isHM ? { name: s.HMName || '', phone: s.HMPhone || '' } : null,      // sent to the sign-in list with each Head Master sign-in (sms-google.js, hmSignInNote)
     school: { name: s.SchoolName || '', udise: c.udise, year: s.AcademicYear || '' },
     me: {
       name: c.staff ? c.staff.Name : 'HM', isHM: c.isHM, ct: c.ct, deo: c.deo,
       fees: c.fees, lib: c.lib, inv: c.inv, staffId: c.staff ? c.staff.StaffId : '',
-      teaches: c.teaches
+      teaches: c.teaches,
+      subjects: c.isHM ? [] : Array.from(new Set(rows_(c.ss, 'Subjects').reduce((a, r) => a.concat(String(r.Subjects || '').split(',').map(x => x.trim()).filter(Boolean)), []))).filter(x => c.subjects.indexOf(canonSubj_(x)) >= 0)
     },
     sw: {
       Photos: s.SW_Photos === 'ON', Fees: s.SW_Fees === 'ON', Payroll: s.SW_Payroll === 'ON', Transport: s.SW_Transport === 'ON',
@@ -403,63 +466,145 @@ function boot_(c) {
 }
 
 /* ======================================================================
- * Start: HM first time / new device, staff joining
+ * Start: sign in with Gmail only (no UDISE code + secret key)
+ *   known Gmail (Head Master or a teacher in the Staff list)  -> straight in
+ *   a Head Master who used the app before                     -> the school file is found in the own Drive
+ *   anyone else                                               -> "Set up your school" (Head Master, first time only)
  * ====================================================================== */
-function hmStart_(p) {
-  const email = me_();
-  const udise = digits_(p.udise), key = String(p.key || '').trim();
-  if (!/^\d{11}$/.test(udise)) fail_('UDISE code must be 11 digits.');
-  if (!key) fail_('Enter the secret key.');
-  const r = callLicenceSafe_({ action: 'check', udise: udise, key: key, email: email });
-  if (!r.ok) fail_(r.message || 'Not allowed.');
+function settingsOf_(ss) {      // read Settings without adding anything to the file
+  const sh = ss.getSheetByName('Settings');
+  const o = {};
+  if (sh) table_(sh).rows.forEach(r => { if (r.Key) o[r.Key] = r.Value; });
+  return o;
+}
+// the signed-in user's own school file (made by this app with this Gmail), if there is one
+function findMyFile_(email, udise) {
+  let files = [];
+  try { files = SMSDrive.myDataFiles() || []; } catch (e) { if (/Loading from Google/.test(String(e && e.message))) throw e; files = []; }
+  let best = null;
+  files.filter(f => !/backup/i.test(String(f.name || ''))).slice(0, 8).forEach(f => {
+    let ss;
+    try { ss = SpreadsheetApp.openById(f.id); } catch (e) { if (/Loading from Google/.test(String(e && e.message))) throw e; return; }
+    const st = settingsOf_(ss);
+    if (String(st.HMEmail || '').toLowerCase() !== email || !/^\d{11}$/.test(String(st.UDISE || ''))) return;
+    if (udise && st.UDISE !== udise) return;
+    const stu = ss.getSheetByName('Students');
+    const n = stu ? stu.getLastRow() : 0;
+    if (!best || n > best.n) best = { ss: ss, st: st, n: n };
+  });
+  return best;
+}
+function remember_(dbId, udise) {
   const up = PropertiesService.getUserProperties();
-  let ss = null;
-  if (r.dbId) { try { ss = SpreadsheetApp.openById(r.dbId); } catch (e) { ss = null; } }
-  if (ss) {
-    const st = readSettings_(ss);
-    if (String(st.HMEmail || '').toLowerCase() !== email) fail_('This school data file belongs to another HM Gmail.');
-  } else {
-    if (r.dbId && !p.createNew) {
-      return { needConfirm: true, message: 'A data file was registered for this school earlier, but this Gmail cannot open it. Create a NEW empty data file?' };
-    }
-    ss = createSchoolFiles_(email, udise, r.school);
-    const reg = callLicenceSafe_({ action: 'register', udise: udise, key: key, email: email, dbId: ss.getId() });
-    if (!reg.ok) fail_('Data file was created but could not be registered: ' + (reg.message || reg.reason));
-  }
-  up.setProperties({ DB_ID: ss.getId(), UDISE: udise, KEY: key });
+  up.setProperties({ DB_ID: dbId, UDISE: udise });
+  up.deleteProperty('KEY');       // left over from the time of secret keys
   up.setProperty('LIC_OK_AT', String(Date.now()));
+  up.setProperty('LIST_URL', LICENCE_URL);
+  up.setProperty('SYNC_DUE', '1');
   CacheService.getUserCache().put('lic_' + udise, 'ok', RECHECK_SEC);
+}
+function autoEnter_(email) {
+  const r = callLicenceSafe_({ action: 'login', email: email });
+  if (r.reason === 'network') return { state: 'new', email: email, reason: 'network', message: r.message };
+  if (r.ok && r.choose) return { state: 'new', email: email, choose: r.choose };
+  if (r.ok) {
+    try { return enter_(email, r); }
+    catch (e) { if (/Loading from Google/.test(String(e && e.message))) throw e; return { state: 'new', email: email, reason: 'error', message: String(e && e.message ? e.message : e) }; }
+  }
+  if (r.reason === 'blocked') return { state: 'stopped', email: email, message: r.message || 'This school has been stopped by the administrator.' };
+  if (r.reason === 'signin' || r.reason === 'busy' || r.reason === 'error') return { state: 'new', email: email, reason: 'error', message: r.message || 'The sign-in list could not answer. Try again.' };
+  // not in the sign-in list: a Head Master who used the app before still has the school file in the own Drive
+  const mine = findMyFile_(email);
+  if (mine) {
+    const reg = callLicenceSafe_({ action: 'register', udise: mine.st.UDISE, email: email, school: mine.st.SchoolName || '', dbId: mine.ss.getId(),
+      hmName: mine.st.HMName || '', hmPhone: mine.st.HMPhone || '', address: mine.st.Address || '' });
+    if (!reg.ok && (reg.reason === 'taken' || reg.reason === 'blocked' || reg.reason === 'not_approved')) return { state: 'new', email: email, reason: 'error', message: reg.message || 'This school cannot be opened.' };
+    remember_(mine.ss.getId(), mine.st.UDISE);
+    return { state: 'ok' };
+  }
+  return { state: 'new', email: email, reason: 'unknown' };
+}
+// r: what the sign-in list said ({role, udise, school, dbId})
+function enter_(email, r) {
+  let ss = null;
+  if (r.dbId) { try { ss = SpreadsheetApp.openById(r.dbId); } catch (e) { if (/Loading from Google/.test(String(e && e.message))) throw e; ss = null; } }
+  if (r.role === 'staff') {
+    if (!r.dbId) fail_('The Head Master has not finished the first setup yet.');
+    if (ss) {
+      const me = rows_(ss, 'Staff').find(x => String(x.Gmail).toLowerCase() === email && x.Active !== 'No');
+      if (!me) fail_('Your Gmail is not in the active staff list. Ask the Head Master.');
+    }
+    // a teacher who cannot open the file yet is asked once by Google (the "allow access" step)
+  } else if (ss) {
+    const st = settingsOf_(ss);
+    if (String(st.HMEmail || '').toLowerCase() !== email) fail_('This school data file belongs to another Head Master Gmail.');
+  } else if (!r.dbId) {
+    // the list knows this Head Master but has no school file for it: set up (a new, empty file)
+    return { state: 'new', email: email, reason: 'unknown', hmNoFile: { udise: r.udise, school: r.school } };
+  }
+  // (a Head Master whose file cannot be opened yet is asked once by Google to select it, like a teacher: a new Head Master Gmail)
+  PropertiesService.getUserProperties().setProperty('ROLE_HINT', r.role === 'staff' ? 'staff' : 'hm');
+  remember_(ss ? ss.getId() : r.dbId, r.udise);
+  return { state: 'ok' };
+}
+// a Gmail that belongs to more than one school picks one
+function schoolChoose_(p) {
+  const email = me_();
+  const udise = digits_(p.udise);
+  if (!/^\d{11}$/.test(udise)) fail_('Choose a school.');
+  const r = callLicenceSafe_({ action: 'login', udise: udise, email: email });
+  if (!r.ok || r.choose) fail_(r.message || 'This school cannot be opened.');
+  const e = enter_(email, r);
+  if (e.state !== 'ok') fail_('The school file could not be opened with this Gmail.');
   return { ok: true };
 }
 
-// the school(s) where this Gmail is the HM, from the licence list (so the HM types only the key)
-function hmLookup_() {
+/* ---------- Head Master, first time only: the school's details ---------- */
+function cleanText_(v, max) { return String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max); }
+function schoolSetup_(p) {
   const email = me_();
-  const r = callLicenceSafe_({ action: 'hm', email: email });
-  if (!r.ok) return { email: email, schools: [], reason: r.reason || '', message: r.message || '' };
-  return { email: email, schools: (r.schools || []).map(x => ({ udise: x.udise, school: x.school })) };
+  const udise = String(p.udise === undefined || p.udise === null ? '' : p.udise).trim();
+  const school = cleanText_(p.schoolName, 100), address = cleanText_(p.address, 200), hmName = cleanText_(p.hmName, 60);
+  const phone = String(p.hmPhone === undefined || p.hmPhone === null ? '' : p.hmPhone).trim();
+  if (!/^\d{11}$/.test(udise)) fail_('UDISE number: exactly 11 digits, with no spaces or other characters.');
+  if (school.length < 3 || !/^[\p{L}\p{M}\p{N} ]+$/u.test(school)) fail_('School name: letters, numbers and spaces only. No dots or special characters.');
+  if (hmName.length < 2 || !/^[\p{L}\p{M} .]+$/u.test(hmName)) fail_('Head Master name: letters and spaces only.');
+  if (!/^[6-9]\d{9}$/.test(phone)) fail_('Head Master phone: a 10-digit mobile number.');
+  if (address.length < 3 || !/^[\p{L}\p{M}\p{N} ,.\/()#:-]+$/u.test(address)) fail_('Address: letters, numbers, spaces and , . - / only.');
+  const pre = callLicenceSafe_({ action: 'precheck', udise: udise, email: email });
+  if (!pre.ok) fail_(pre.reason === 'bad_request' ? 'The sign-in list has not been updated for sign-in without a key yet. The administrator must install the new Apps Script.' : (pre.message || 'This school cannot be set up now.'));
+  // a file this Gmail already made for this UDISE is used again (nothing is made twice)
+  const old = findMyFile_(email, udise);
+  let ss;
+  if (old) {
+    ss = old.ss;
+    const fill = {};
+    if (!old.st.SchoolName) fill.SchoolName = school;
+    if (!old.st.Address) fill.Address = address;
+    fill.HMName = hmName; fill.HMPhone = phone;
+    writeSettings_(ss, fill);
+  } else ss = createSchoolFiles_(email, udise, school, { address: address, hmName: hmName, hmPhone: phone });
+  const reg = callLicenceSafe_({ action: 'register', udise: udise, email: email, school: school, hmName: hmName, hmPhone: phone, address: address, dbId: ss.getId() });
+  if (!reg.ok) fail_('The school could not be added to the sign-in list: ' + (reg.message || reg.reason || 'no answer') + ' Try again.');
+  remember_(ss.getId(), udise);
+  return { ok: true, reused: !!old };
 }
 
-function staffJoin_(p) {
+/* ---------- a teacher the list does not know yet: opens the school file the Head Master shared ---------- */
+function staffOpen_(p) {
   const email = me_();
-  const udise = digits_(p.udise);
-  if (!/^\d{11}$/.test(udise)) fail_('UDISE code must be 11 digits.');
-  const r = callLicenceSafe_({ action: 'school', udise: udise, email: email });
-  if (!r.ok) fail_(r.message || 'School not available.');
+  const id = String(p.dbId || '').trim();
+  if (!/^[A-Za-z0-9_-]{20,}$/.test(id)) fail_('No school file was chosen.');
   let ss;
-  try { ss = SpreadsheetApp.openById(r.dbId); }
-  catch (e) { fail_('Your Gmail (' + email + ') has not been added by the HM yet. Ask the HM to add this Gmail in Staff.'); }
-  const st = readSettings_(ss);
+  try { ss = SpreadsheetApp.openById(id); }
+  catch (e) { if (/Loading from Google/.test(String(e && e.message))) throw e; fail_('This file could not be opened with ' + email + '. Ask the Head Master to add this Gmail under School & Staff → Staff.'); }
+  const st = settingsOf_(ss);
+  if (!/^\d{11}$/.test(String(st.UDISE || '')) || !ss.getSheetByName('Staff')) fail_('The chosen file is not a school data file. Choose the file named “SMS Data – your school”.');
   const isHM = String(st.HMEmail || '').toLowerCase() === email;
-  if (isHM) fail_('You are the HM of this school. Use "I am the HM" and enter the secret key.');
-  const me = rows_(ss, 'Staff').find(x => String(x.Gmail).toLowerCase() === email && x.Active !== 'No');
-  if (!me) fail_('Your Gmail is not in the active staff list. Ask the HM.');
-  const up = PropertiesService.getUserProperties();
-  up.setProperties({ DB_ID: r.dbId, UDISE: udise });
-  up.deleteProperty('KEY');
-  up.setProperty('LIC_OK_AT', String(Date.now()));
-  CacheService.getUserCache().put('lic_' + udise, 'ok', RECHECK_SEC);
-  return { ok: true, school: r.school };
+  const me = table_(ss.getSheetByName('Staff')).rows.find(x => String(x.Gmail).toLowerCase() === email && x.Active !== 'No');
+  if (!isHM && !me) fail_('Your Gmail (' + email + ') is not in the active staff list of ' + (st.SchoolName || 'this school') + '. Ask the Head Master to add it under School & Staff → Staff.');
+  remember_(ss.getId(), st.UDISE);
+  return { ok: true, school: st.SchoolName || '' };
 }
 
 function signOut_() {
@@ -468,7 +613,8 @@ function signOut_() {
   return { ok: true };
 }
 
-function createSchoolFiles_(email, udise, schoolName) {
+function createSchoolFiles_(email, udise, schoolName, more) {
+  more = more || {};
   const nm = schoolName || udise;
   const ss = SpreadsheetApp.create('SMS Data – ' + nm);
   const first = ss.getSheets()[0];
@@ -486,11 +632,12 @@ function createSchoolFiles_(email, udise, schoolName) {
 
   writeSettings_(ss, {
     UDISE: udise, SchoolName: schoolName || '', HMEmail: email, PrivateId: ps.getId(),
+    Address: more.address || '', HMName: more.hmName || '', HMPhone: more.hmPhone || '',
     AcademicYear: '2026-27', YearStart: '2026-06-12', YearEnd: '2027-04-23',
     CreatedAt: nowStr_(), AppVersion: VERSION
   });
   append_(sheet_(ss, 'Staff'), DATA_SCHEMA.Staff, [{
-    StaffId: 'T001', Name: 'Head Master (edit name)', Gmail: email, Designation: 'Head Master',
+    StaffId: 'T001', Name: more.hmName || 'Head Master (edit name)', Gmail: email, Mobile: more.hmPhone || '', Designation: 'Head Master',
     Type: 'Teaching', Roles: 'HM', Active: 'Yes'
   }]);
   return ss;
@@ -504,6 +651,11 @@ function home_(c) {
   const classes = rows_(ss, 'Classes');
   const students = rows_(ss, 'Students').filter(r => r.Status === 'Active' || !r.Status);
   const staff = rows_(ss, 'Staff').filter(r => r.Active !== 'No');
+  if (!c.isHM && !c.deo) {       // teachers: the own class only, nothing about the rest of the school
+    const mineN = c.ct ? students.filter(r => secKey_(r.Class, r.Section) === c.ct).length : 0;
+    const bc = {}; if (c.ct) bc[c.ct] = mineN;
+    return { counts: { students: mineN, staff: 0, sections: c.ct ? 1 : 0 }, byClass: bc, upcoming: [], teacher: true };
+  }
   const byClass = {};
   students.forEach(r => { const k = secKey_(r.Class, r.Section); byClass[k] = (byClass[k] || 0) + 1; });
   const out = {
@@ -565,8 +717,8 @@ function setupSaveSchool_(c, p) {
   ['SchoolName', 'Address', 'Mandal', 'District', 'Management', 'Medium', 'AcademicYear', 'YearStart', 'YearEnd'].forEach(k => {
     if (s[k] !== undefined) out[k] = String(s[k]).trim().slice(0, 200);
   });
-  if (out.YearStart && !validDate_(out.YearStart)) fail_('Year start date must be YYYY-MM-DD.');
-  if (out.YearEnd && !validDate_(out.YearEnd)) fail_('Year end date must be YYYY-MM-DD.');
+  if (out.YearStart && !validDate_(out.YearStart)) fail_('Year start date must be DD-MM-YYYY.');
+  if (out.YearEnd && !validDate_(out.YearEnd)) fail_('Year end date must be DD-MM-YYYY.');
   if (out.YearStart && out.YearEnd && out.YearEnd <= out.YearStart) fail_('Year end must be after year start.');
   withLock_(() => writeSettings_(c.ss, out));
   return { ok: true };
@@ -646,7 +798,7 @@ function examSave_(c, p) {
   const kind = e.kind === 'SA' ? 'SA' : (e.kind === 'FA' ? 'FA' : 'OTHER');
   const classes = (e.classes || []).map(String).filter(x => /^\d{1,2}$/.test(x));
   if (!classes.length) fail_('Choose at least one class for the exam.');
-  if (!validDate_(e.from || '') || !validDate_(e.to || '')) fail_('Exam dates must be YYYY-MM-DD.');
+  if (!validDate_(e.from || '') || !validDate_(e.to || '')) fail_('Exam dates must be DD-MM-YYYY.');
   const subjMap = subjectsMap_(c.ss);
   return withLock_(() => {
     const sh = sheet_(c.ss, 'Exams');
@@ -696,6 +848,36 @@ function staffList_(c) {
   const rows = rows_(c.ss, 'Staff').map(stripR_);
   const classes = rows_(c.ss, 'Classes').map(r => secKey_(r.Class, r.Section));
   return { staff: rows, classes: classes, subjects: subjectsMap_(c.ss), hmEmail: c.settings.HMEmail };
+}
+// Class teachers, one screen: {map: {"6-A": StaffId or ""}}
+function classTeachersSave_(c, p) {
+  const map = p.map || {};
+  return withLock_(() => {
+    const sh = sheet_(c.ss, 'Staff');
+    const rows = table_(sh).rows.map(stripR_);
+    const secs = rows_(c.ss, 'Classes').map(r => secKey_(r.Class, r.Section));
+    const byId = {}; rows.forEach(r => byId[r.StaffId] = r);
+    const taken = {};
+    Object.keys(map).forEach(sec => {
+      if (secs.indexOf(sec) < 0) fail_('Unknown section ' + sec);
+      const id = String(map[sec] || '');
+      if (!id) return;
+      const r = byId[id] || fail_('Staff not found for ' + sec);
+      if (r.Active === 'No') fail_(r.Name + ' is not active.');
+      if (taken[id]) fail_(r.Name + ' is chosen for both ' + taken[id] + ' and ' + sec + '.');
+      taken[id] = sec;
+    });
+    const changes = [];
+    rows.forEach(r => {
+      const was = r.ClassTeacherOf || '';
+      const now = taken[r.StaffId] || (Object.keys(map).indexOf(was) >= 0 ? '' : was);
+      if (now !== was) { changes.push({ area: 'staff', ref: r.StaffId, field: 'ClassTeacherOf', old: was, nw: now }); r.ClassTeacherOf = now; }
+    });
+    writeAll_(sh, DATA_SCHEMA.Staff, rows);
+    if (changes.length) logChanges_(c, changes);
+    const noMail = Object.keys(taken).filter(id => !byId[id].Gmail).map(id => byId[id].Name);
+    return { ok: true, changed: changes.length, noGmail: noMail };
+  });
 }
 // a date in any usual form, past or future (retirement, promotion)
 function dateAny_(v) {
@@ -844,6 +1026,38 @@ function staffSave_(c, p) {
   });
 }
 
+/* Who may sign in: the HM's staff list decides. Active staff with a Gmail (teaching staff, or anyone given a role)
+   get the school data file shared with them, and their Gmail goes to the licence list so they can sign in. */
+function staffAccessList_(c) {
+  const hm = String(c.settings.HMEmail || '').toLowerCase();
+  return rows_(c.ss, 'Staff').filter(r => r.Gmail && r.Active !== 'No' && (r.Type !== 'Non-teaching' || r.Roles) && String(r.Gmail).toLowerCase() !== hm)
+    .map(r => ({ gmail: String(r.Gmail).toLowerCase(), name: String(r.Name || ''), role: r.ClassTeacherOf ? 'Class Teacher ' + r.ClassTeacherOf : String(r.Designation || 'Staff') }));
+}
+function syncStaffAccess_(c) {
+  if (!c || !c.isHM) return {};
+  const list = staffAccessList_(c), want = {};
+  list.forEach(x => want[x.gmail] = 1);
+  let had = [];
+  try { had = JSON.parse(readSettings_(c.ss).AccessList || '[]'); } catch (e) { had = []; }
+  had.filter(g => !want[g]).forEach(g => { try { c.ss.removeEditor(g); } catch (e) { } });
+  Object.keys(want).filter(g => had.indexOf(g) < 0).forEach(g => { try { c.ss.addEditor(g); } catch (e) { } });
+  withLock_(() => writeSettings_(c.ss, { AccessList: JSON.stringify(Object.keys(want)), StaffSyncAt: String(Date.now()) }));
+  let r = callLicenceSafe_({ action: 'staff', udise: c.udise, email: c.email, staff: list });
+  if (!r.ok && r.reason === 'not_hm') {       // the list does not know this school yet (a newly installed list): add the school, then send the teachers
+    const reg = callLicenceSafe_({ action: 'register', udise: c.udise, email: c.email, school: c.settings.SchoolName || '', dbId: c.ss.getId(),
+      hmName: c.settings.HMName || '', hmPhone: c.settings.HMPhone || '', address: c.settings.Address || '' });
+    if (reg.ok) r = callLicenceSafe_({ action: 'staff', udise: c.udise, email: c.email, staff: list, again: 1 });
+  }
+  return r.ok ? { count: r.count } : { warn: 'Teacher sign-in list could not be sent to the licence server: ' + (r.message || r.reason) };
+}
+function withStaffSync_(c, res) {
+  try {
+    const s = syncStaffAccess_(c);
+    if (s.warn && res && typeof res === 'object') (res.warnings = res.warnings || []).push(s.warn);
+  } catch (e) { /* the staff list is saved; access is synced again on the HM's next visit */ }
+  return res;
+}
+
 function savePrivate_(c, sheetName, keyField, keyVal, obj) {
   const ps = priv_(c);
   const sh = sheet_(ps, sheetName);
@@ -853,7 +1067,7 @@ function savePrivate_(c, sheetName, keyField, keyVal, obj) {
   PRIV_SCHEMA[sheetName].forEach(f => {
     if (f === keyField || obj[f] === undefined) return;
     let v = String(obj[f]).trim().slice(0, 200);
-    if (/^DOB|^DOJ/.test(f) && v && !validDate_(v)) fail_(LABELS[f] + ' must be a date (YYYY-MM-DD).');
+    if (/^DOB|^DOJ/.test(f) && v && !validDate_(v)) fail_(LABELS[f] + ' must be a date (DD-MM-YYYY).');
     r[f] = v;
   });
   writeAll_(sh, PRIV_SCHEMA[sheetName], rows);
@@ -879,10 +1093,7 @@ function studentsList_(c, p) {
   if (p.status !== 'all') rows = rows.filter(r => (r.Status || 'Active') === (p.status || 'Active'));
   // scope
   if (!c.isHM && !c.deo) {
-    const mine = {};
-    if (c.ct) mine[c.ct] = 1;
-    c.teaches.forEach(t => { mine[secKey_(t.cls, t.sec)] = 1; });
-    rows = rows.filter(r => mine[secKey_(r.Class, r.Section)]);
+    rows = rows.filter(r => !!c.ct && secKey_(r.Class, r.Section) === c.ct);
   }
   const out = rows.sort((a, b) => Number(a.Class) - Number(b.Class) || (a.Section < b.Section ? -1 : a.Section > b.Section ? 1 : rollSort_(a, b)))
     .map(r => {
@@ -906,7 +1117,7 @@ function cleanStudent_(s, classesSet) {
   o.Class = String(s.Class || '').trim(); o.Section = String(s.Section || '').trim().toUpperCase();
   if (!classesSet[secKey_(o.Class, o.Section)]) fail_('Section ' + secKey_(o.Class, o.Section) + ' does not exist (Setup → Classes).');
   o.Gender = /^f/i.test(s.Gender) ? 'Female' : (/^m/i.test(s.Gender) ? 'Male' : (s.Gender ? 'Other' : ''));
-  ['DOB', 'DOJ'].forEach(k => { o[k] = String(s[k] || '').trim(); if (o[k] && !validDate_(o[k])) fail_(LABELS[k] + ' must be YYYY-MM-DD.'); });
+  ['DOB', 'DOJ'].forEach(k => { o[k] = String(s[k] || '').trim(); if (o[k] && !validDate_(o[k])) fail_(LABELS[k] + ' must be DD-MM-YYYY.'); });
   o.Mobile = digits_(s.Mobile);
   if (o.Mobile && !/^[6-9]\d{9}$/.test(o.Mobile)) fail_('Parent mobile must be 10 digits.');
   ['AdmNo', 'PEN', 'ChildId', 'StateCode', 'APAAR', 'Father', 'Mother', 'JoinClass', 'Remarks'].forEach(k => { o[k] = String(s[k] || '').trim().slice(0, 100); });
@@ -915,7 +1126,7 @@ function cleanStudent_(s, classesSet) {
   if (o.Roll && !/^\d{1,3}$/.test(o.Roll)) fail_('Roll number must be a number.');
   ADM_FIELDS.forEach(k => { if (s[k] !== undefined) o[k] = String(s[k]).trim().replace(/\s+/g, ' ').slice(0, 150); });
   if (o.AltMobile !== undefined) { o.AltMobile = digits_(o.AltMobile); if (o.AltMobile && !/^[6-9]\d{9}$/.test(o.AltMobile)) fail_('Alternate mobile must be 10 digits.'); }
-  if (o.PrevTCDate && !validDate_(o.PrevTCDate)) fail_('Previous TC date must be YYYY-MM-DD.');
+  if (o.PrevTCDate && !validDate_(o.PrevTCDate)) fail_('Previous TC date must be DD-MM-YYYY.');
   ['WhatsApp', 'VolunteerPhone'].forEach(k => { if (o[k] !== undefined) { o[k] = digits_(o[k]); if (o[k] && !/^[6-9]\d{9}$/.test(o[k])) fail_(LABELS[k] + ' must be 10 digits.'); } });
   if (o.PrevDaysAttended && !/^\d{1,3}$/.test(o.PrevDaysAttended)) fail_('Days attended must be a number.');
   ['PromoEligible', 'HasAndroid', 'HasBasicPhone', 'HasTV'].forEach(k => { if (o[k]) o[k] = /^(y|yes|అవును|ఉంది)$/i.test(o[k]) ? 'Yes' : (/^(n|no|లేదు)$/i.test(o[k]) ? 'No' : fail_(LABELS[k] + ': choose Yes or No.')); });
@@ -948,6 +1159,7 @@ function studentSave_(c, p) {
     const rows = table_(sh).rows.map(stripR_);
     let row = s.SID ? rows.find(r => r.SID === s.SID) : null;
     if (s.SID && !row) fail_('Student not found.');
+    if (!row && !c.isHM) fail_('New students are admitted by the Head Master (Admissions). You can update the students of your own class.');
     if (row && !P.sectionFull(c, row.Class, row.Section)) fail_('You do not have permission for this student.');
     if (!P.sectionFull(c, clean.Class, clean.Section)) fail_('You can add/edit students only in your own class.');
     if (row && !c.isHM && (row.Class !== clean.Class || row.Section !== clean.Section)) fail_('Only the HM can move a student to another class.');
@@ -971,7 +1183,7 @@ function studentSave_(c, p) {
 function studentStatus_(c, p) {
   const st = ['Active', 'TC', 'Left', 'Dropout', 'Passed'].indexOf(p.status) >= 0 ? p.status : fail_('Unknown status.');
   const d = String(p.date || '');
-  if (st !== 'Active' && !validDate_(d)) fail_('Give the date (YYYY-MM-DD).');
+  if (st !== 'Active' && !validDate_(d)) fail_('Give the date (DD-MM-YYYY).');
   return withLock_(() => {
     const sh = sheet_(c.ss, 'Students');
     const rows = table_(sh).rows.map(stripR_);
@@ -1142,7 +1354,7 @@ function importStudents_(c, p) {
     return res;
   });
 }
-// accepts YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY; rejects impossible years (MIS file has 1906–1915 errors)
+// accepts DD-MM-YYYY, DD-MM-YYYY, DD/MM/YYYY; rejects impossible years (MIS file has 1906–1915 errors)
 function dateIn_(v) {
   let s = String(v || '').trim();
   if (!s) return '';
@@ -1458,7 +1670,7 @@ function classResults_(ss, examId, cls, subjects, maxes, names) {
 function results_(c, p) {
   const exam = examById_(c.ss, p.exam);
   const cls = String(p.cls), sec = String(p.sec || '');
-  if (!(c.isHM || (sec && c.ct === secKey_(cls, sec)))) fail_('Results: HM, or the class teacher of this section.');
+  if (!c.isHM) fail_('Results are for the Head Master only.');
   const subjects = (subjectsMap_(c.ss)[cls] || []);
   const maxes = {};
   subjects.forEach(s => maxes[s] = maxFor_(c.ss, exam.id, cls, s));
@@ -1657,7 +1869,7 @@ function calList_(c) {
 function calSave_(c, p) {
   const e = p.entry || {};
   if (CAL_TYPES.indexOf(e.Type) < 0) fail_('Choose a type.');
-  if (!validDate_(e.From) || !e.From) fail_('From date: YYYY-MM-DD.');
+  if (!validDate_(e.From) || !e.From) fail_('From date: DD-MM-YYYY.');
   const to = e.To || e.From;
   if (!validDate_(to) || to < e.From) fail_('To date must be on/after From date.');
   const title = String(e.Title || '').trim().slice(0, 80);
@@ -1912,17 +2124,128 @@ function parentReset_(c, p) {
 }
 
 /* ======================================================================
+ * Hand the school over to another Gmail (a new Head Master, or the school's official Gmail)
+ *   order matters: the sign-in list is asked first; nothing in the school file changes unless it agrees
+ * ====================================================================== */
+function hmHandover_(c, p) {
+  const to = String(p.newEmail || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) fail_('Type the new Gmail address in full.');
+  if (to === c.email) fail_('That is the Gmail you are signed in with now.');
+  const staffSh = sheet_(c.ss, 'Staff');
+  const staff = table_(staffSh).rows.map(stripR_);
+  if (staff.some(r => String(r.Gmail || '').toLowerCase() === to && r.Active !== 'No')) fail_('This Gmail is already in the staff list as a teacher. Remove the Gmail from that staff row first (School & Staff → Staff), then do this again.');
+  const r = callLicenceSafe_({ action: 'handover', udise: c.udise, email: c.email, newEmail: to });
+  if (!r.ok) fail_(r.reason === 'bad_request' ? 'The sign-in list (Apps Script) is an older version that cannot change the Head Master Gmail. Install the new script version, then do this again.' : (r.message || 'The sign-in list did not accept the change. Nothing was changed.'));
+  // both files are shared with the new Gmail, then the school file names it as the Head Master
+  c.ss.addEditor(to);
+  try { priv_(c).addEditor(to); } catch (e) { if (/Loading from Google/.test(String(e && e.message))) throw e; }
+  writeSettings_(c.ss, { HMEmail: to });
+  const mine = staff.find(x => String(x.Gmail || '').toLowerCase() === c.email);
+  if (mine) { mine.Gmail = to; writeAll_(staffSh, DATA_SCHEMA.Staff, staff); }
+  logChanges_(c, [{ area: 'settings', ref: 'HMEmail', field: 'Head Master Gmail', old: c.email, 'new': to }]);
+  // (nothing is remembered or forgotten in the browser here: a save is run again from the top after the fresh read, and must see the same answers)
+  return { ok: true, newEmail: to };
+}
+
+/* ======================================================================
+ * My profile (under the profile picture): everything the school has recorded about the signed-in person
+ * Staff activity (Head Master): what each teacher did, newest first
+ * ====================================================================== */
+function maskId_(v) { const s = String(v || '').replace(/\s+/g, ''); return s.length > 4 ? '•••• ' + s.slice(-4) : s; }
+function myProfile_(c) {
+  const me = c.staff || {}, st = c.settings;
+  const role = c.isHM ? 'Head Master' : (c.ct ? 'Class Teacher ' + c.ct : (c.deo ? 'Data Entry' : 'Teacher'));
+  const row = (label, value) => [label, String(value === undefined || value === null ? '' : value)];
+  const groups = [];
+  const subjNames = Array.from(new Set(rows_(c.ss, 'Subjects').reduce((a, r) => a.concat(String(r.Subjects || '').split(',').map(x => x.trim()).filter(Boolean)), []))).filter(x => c.subjects.indexOf(canonSubj_(x)) >= 0);
+  groups.push({ title: 'Sign-in and role', rows: [
+    row('Name', me.Name || (c.isHM ? st.HMName : '')), row('Role', role), row('Gmail used to sign in', c.email), row('Staff number', me.StaffId),
+    row('Designation', me.Designation), row('Staff type', me.Type), row('Extra roles', me.Roles && me.Roles !== 'HM' ? me.Roles : ''), row('Mobile', me.Mobile || (c.isHM ? st.HMPhone : ''))
+  ] });
+  groups.push({ title: 'Classes and subjects', rows: [
+    row('Class teacher of', me.ClassTeacherOf), row('Main subject', me.Subject), row('Teaches', (c.teaches || []).map(t => t.subject + ' ' + t.cls + '-' + t.sec).join(', ')),
+    row('Marks entry allowed', c.isHM ? 'Every class and subject' : [c.ct ? 'every subject of ' + c.ct : '', subjNames.length ? subjNames.join(', ') + ' in every class' : ''].filter(Boolean).join('; '))
+  ] });
+  groups.push({ title: 'School', rows: [
+    row('School', st.SchoolName), row('UDISE', c.udise), row('Address', [st.Address, st.Mandal, st.District].filter(Boolean).join(', ')), row('Academic year', st.AcademicYear),
+    row('Head Master', c.isHM ? (me.Name || st.HMName) : (st.HMName || (rows_(c.ss, 'Staff').find(r => String(r.Gmail).toLowerCase() === String(st.HMEmail || '').toLowerCase()) || {}).Name || ''))
+  ] });
+  const prof = rows_(c.ss, 'StaffProfile').find(r => r.StaffId === me.StaffId) || {};
+  const sets = [
+    ['Personal', ['BloodGroup', 'FatherOrHusband', 'MaritalStatus', 'MotherTongue', 'Religion', 'Caste', 'Category', 'IdMarks', 'Disability']],
+    ['Contact', ['AltMobile', 'EmergencyName', 'EmergencyPhone']],
+    ['Service', ['ProfQualification', 'AppointmentType', 'DSCYear', 'PromotionDate', 'RetirementDate', 'PreviousSchools', 'Trainings', 'EmployeeId', 'VoterId']],
+    ['Pay and pension', ['PayScale', 'BasicPay', 'IncrementMonth', 'PensionScheme', 'GPFNo', 'PRAN', 'APGLINo', 'EHSCard']],
+    ['Bank and family', ['BankName', 'BankBranch', 'SpouseName', 'SpouseEmployee', 'SpouseDept', 'SpouseWorkplace']]
+  ];
+  sets.forEach(g => groups.push({ title: g[0], rows: g[1].map(k => row(LABELS[k] || k, /Date$/.test(k) ? dmy_(prof[k]) || prof[k] : prof[k])) }));
+  if (c.isHM) {      // kept in the Head Master's private file; a teacher's are shown to the Head Master only
+    const pv = rows_(priv_(c), 'StaffPrivate').find(r => r.StaffId === me.StaffId) || {};
+    groups.push({ title: 'Private details', note: 'Kept in your private file. Only you can see these.', rows: [
+      row('Gender', pv.Gender), row('Date of Birth', dmy_(pv.DOB) || pv.DOB), row('Aadhaar', maskId_(pv.Aadhaar)), row('PAN', maskId_(pv.PAN)),
+      row(LABELS.DOJService, dmy_(pv.DOJService) || pv.DOJService), row(LABELS.DOJCadre, dmy_(pv.DOJCadre) || pv.DOJCadre), row(LABELS.DOJSchool, dmy_(pv.DOJSchool) || pv.DOJSchool),
+      row('CFMS ID', pv.CFMSId), row('Treasury ID', pv.TreasuryId), row('Bank Account No', maskId_(pv.BankAccount)), row('IFSC', pv.IFSC), row('Qualification', pv.Qualification), row('Address', pv.Address)
+    ] });
+  }
+  const all = groups.reduce((a, g) => a.concat(g.rows), []);
+  return { name: me.Name || st.HMName || c.email, role: role, email: c.email, staffId: me.StaffId || '', isHM: c.isHM, groups: groups,
+    filled: all.filter(r => r[1] !== '').length, total: all.length, updated: prof.Updated || '', updatedBy: prof.UpdatedBy || '' };
+}
+
+const AREA_NAME = { marks: 'Marks', attendance: 'Attendance', student: 'Students', staff: 'Staff', calendar: 'Calendar', fees: 'Fees', leave: 'Leave', library: 'Library',
+  parent: 'Parent page', payroll: 'Payroll', settings: 'Settings', sms: 'Messages', timetable: 'Timetable', yearend: 'Year end', import: 'Upload' };
+function minuteOf_(t) { const m = String(t || '').match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 60000 : 0; }
+// one line per piece of work: "K. Srinivasa Rao · Marks · FA1 Maths 6-A · 20 students · 14-12-2026 10:32"
+function activity_(c, p) {
+  const hm = String(c.settings.HMEmail || '').toLowerCase();
+  const staff = {}; rows_(c.ss, 'Staff').forEach(r => { if (r.Gmail) staff[String(r.Gmail).toLowerCase()] = r; });
+  const stu = {}; rows_(c.ss, 'Students').forEach(r => { stu[r.SID] = r; });
+  const rows = rows_(c.ss, 'Changes').slice(-1500);
+  const out = [];
+  let cur = null;
+  rows.forEach(r => {
+    const user = String(r.User || '').toLowerCase();
+    if (!p.all && user === hm) return;
+    const ref = String(r.Ref || ''), parts = ref.split('|');
+    let about = '', what = AREA_NAME[r.Area] || r.Area, sid = '';
+    if (r.Area === 'marks') { sid = parts[1]; about = parts[0] + ' ' + (parts[2] || ''); }
+    else if (r.Area === 'attendance') { sid = parts[0]; about = parts[1] ? dmy_(parts[1] + '-01').slice(3) : ''; }
+    else if (r.Area === 'student') { sid = ref; about = r.Field === 'Mobile' || r.Field === 'AltMobile' || r.Field === 'WhatsApp' ? 'parents’ phone numbers' : r.Field === 'Roll numbers' ? 'roll numbers' : r.Field === 'admitted' || r.Field === 'added' ? 'new student' : r.Field === 'Status' ? 'status (TC / left)' : 'details'; }
+    else about = String(r.Field || '');
+    const s = stu[sid];
+    const cls = s ? s.Class + '-' + s.Section : (/^\d{1,2}-[A-Z0-9]{1,3}$/.test(ref) ? ref : '');
+    const key = user + '|' + r.Area + '|' + about + '|' + cls;
+    const min = minuteOf_(r.Time);
+    if (cur && cur.key === key && min - cur.min <= 10) { cur.n++; cur.min = min; cur.time = r.Time; if (s && cur.names.length < 3 && cur.names.indexOf(s.Name) < 0) cur.names.push(s.Name); if (sid) cur.sids[sid] = 1; return; }
+    cur = { key: key, min: min, time: r.Time, user: user, area: r.Area, what: what, about: about, cls: cls, n: 1, names: s ? [s.Name] : [], sids: {} };
+    if (sid) cur.sids[sid] = 1;
+    out.push(cur);
+  });
+  const list = out.slice(-(p.limit ? Math.min(200, Number(p.limit) || 60) : 60)).reverse().map(x => {
+    const who = staff[x.user], people = Object.keys(x.sids).length;
+    return { time: x.time, user: x.user, name: who ? who.Name : x.user, role: x.user === hm ? 'Head Master' : (who && who.ClassTeacherOf ? 'Class Teacher ' + who.ClassTeacherOf : (who ? who.Designation || 'Staff' : '')),
+      area: x.area, what: x.what, about: x.about, cls: x.cls, changes: x.n, students: people, names: x.names };
+  });
+  const day = ymd_(new Date());
+  return { items: list, today: list.filter(x => String(x.time).slice(0, 10) === day).length, people: Array.from(new Set(list.filter(x => String(x.time).slice(0, 10) === day).map(x => x.name))).length };
+}
+
+/* ======================================================================
  * Action table
  * ====================================================================== */
 const ACTIONS = {
   boot: {},
   whoami: { pre: true, run: () => ({ email: me_(), version: VERSION }) },
-  hmLookup: { pre: true, run: () => hmLookup_() },
-  hmStart: { pre: true, run: (c, p) => hmStart_(p) },
-  staffJoin: { pre: true, run: (c, p) => staffJoin_(p) },
+  schoolSetup: { pre: true, run: (c, p) => schoolSetup_(p) },
+  schoolChoose: { pre: true, run: (c, p) => schoolChoose_(p) },
+  staffOpen: { pre: true, run: (c, p) => staffOpen_(p) },
   signOut: { pre: true, run: () => signOut_() },
 
   home: { need: P.any, run: home_ },
+  staffSyncNow: { need: P.hm, run: c => { const sy = syncStaffAccess_(c); if (!sy.warn) PropertiesService.getUserProperties().deleteProperty('SYNC_DUE'); return { ok: !sy.warn, count: sy.count || 0 }; } },
+  myProfile: { need: P.any, run: myProfile_ },
+  hmHandover: { need: P.hm, run: hmHandover_ },
+  activity: { need: P.hm, run: activity_ },
   setupGet: { need: P.hm, run: setupGet_ },
   setupSaveSchool: { need: P.hm, run: setupSaveSchool_ },
   setupSaveClasses: { need: P.hm, run: setupSaveClasses_ },
@@ -1934,13 +2257,14 @@ const ACTIONS = {
   examDelete: { need: P.hm, run: examDelete_ },
 
   staffList: { need: P.hm, run: staffList_ },
-  staffSave: { need: P.hm, run: staffSave_ },
+  classTeachersSave: { need: P.hm, run: (c, p) => withStaffSync_(c, classTeachersSave_(c, p)) },
+  staffSave: { need: P.hm, run: (c, p) => withStaffSync_(c, staffSave_(c, p)) },
   staffGetPrivate: { need: P.hm, run: staffGetPrivate_ },
-  staffRemove: { need: P.hm, run: staffRemove_ },
+  staffRemove: { need: P.hm, run: (c, p) => withStaffSync_(c, staffRemove_(c, p)) },
   staffProfileGet: { need: P.hm, run: staffProfileGet_ },
   staffProfileSave: { need: P.hm, run: staffProfileSave_ },
   staffProfilesAll: { need: P.hm, run: staffProfilesAll_ },
-  importStaff: { need: P.hm, run: importStaff_ },
+  importStaff: { need: P.hm, run: (c, p) => p.commit ? withStaffSync_(c, importStaff_(c, p)) : importStaff_(c, p) },
 
   studentsList: { need: P.any, run: studentsList_ },
   studentGet: { need: P.any, run: studentGet_ },
@@ -1953,7 +2277,7 @@ const ACTIONS = {
   marksOptions: { need: P.any, run: marksOptions_ },
   marksGet: { need: P.any, run: marksGet_ },
   marksSave: { need: P.any, run: marksSave_ },
-  results: { need: P.any, run: results_ },
+  results: { need: P.hm, run: results_ },
 
   attGet: { need: P.any, run: attGet_ },
   attSave: { need: P.any, run: attSave_ },
@@ -1968,11 +2292,11 @@ const ACTIONS = {
   changesList: { need: P.hm, run: changesList_ },
   changesUndo: { need: P.hm, run: changesUndo_ },
 
-  reportFields: { need: P.any, run: (c, p) => ({ fields: reportFields_(c, p.kind), formats: reportFormats_(c) }) },
-  reportRun: { need: P.any, run: reportRun_ },
-  reportToSheet: { need: P.any, run: reportToSheet_ },
-  reportFormatSave: { need: P.any, run: reportFormatSave_ },
-  reportFormatDelete: { need: P.any, run: reportFormatDelete_ },
+  reportFields: { need: P.hmDeo, run: (c, p) => ({ fields: reportFields_(c, p.kind), formats: reportFormats_(c) }) },
+  reportRun: { need: P.hmDeo, run: reportRun_ },
+  reportToSheet: { need: P.hmDeo, run: reportToSheet_ },
+  reportFormatSave: { need: P.hmDeo, run: reportFormatSave_ },
+  reportFormatDelete: { need: P.hmDeo, run: reportFormatDelete_ },
 
   parentInfo: { need: P.hm, run: parentInfo_ },
   parentSaveUrl: { need: P.hm, run: parentSaveUrl_ },
@@ -2074,8 +2398,7 @@ function switchesSave_(c, p) {
   withLock_(() => writeSettings_(c.ss, out));
   let note = '';
   if (photoChanged) {
-    const key = PropertiesService.getUserProperties().getProperty('KEY') || '';
-    const r = callLicenceSafe_({ action: 'flag', udise: c.udise, key: key, email: c.email, flag: 'Photos', value: out.SW_Photos });
+    const r = callLicenceSafe_({ action: 'flag', udise: c.udise, email: c.email, flag: 'Photos', value: out.SW_Photos });
     if (!r.ok) note = 'Saved. (Could not note it at the administrator: ' + (r.message || r.reason) + ')';
   }
   logChanges_(c, [{ area: 'settings', ref: 'switches', field: 'saved', old: '', nw: JSON.stringify(out) }]);
@@ -2395,7 +2718,7 @@ function ttCell_(c, p) {
 /* ---------- substitute timetable ---------- */
 function subsGet_(c, p) {
   const date = String(p.date || todayStr_());
-  if (!validDate_(date)) fail_('Date: YYYY-MM-DD.');
+  if (!validDate_(date)) fail_('Date: DD-MM-YYYY.');
   const wd = new Date(date + 'T00:00:00Z').getUTCDay();
   if (wd === 0) fail_('That is a Sunday.');
   const day = TT_DAYS[wd - 1];
@@ -2576,7 +2899,7 @@ function salaryOut_(r) {
 function salarySave_(c, p) {
   needSw_(c, 'Payroll');
   const st = staffById_(c.ss)[p.staffId] || fail_('Choose staff.');
-  if (!validDate_(p.from) || !p.from) fail_('"From" date: YYYY-MM-DD (the date the pay/increment starts).');
+  if (!validDate_(p.from) || !p.from) fail_('"From" date: DD-MM-YYYY (the date the pay/increment starts).');
   const v = {};
   ['basic', 'da', 'hra', 'other', 'pf', 'ded'].forEach(k => v[k] = int_(p[k] || 0, 0, 10000000, k.toUpperCase()));
   if (!v.basic) fail_('Basic pay is required.');
@@ -2623,21 +2946,18 @@ function payslip_(c, p) {
  * CERTIFICATES & DOCUMENTS — templates with «Field» markers
  * ====================================================================== */
 const BUILTIN_TEMPLATES = [
-  { Id: 'B_STUDY', Name: 'Study & Conduct Certificate', Kind: 'student', Mode: 'text', PerPage: '1', FontSize: '15',
-    Title: 'STUDY AND CONDUCT CERTIFICATE',
-    Body: 'This is to certify that «Name», «sonOrDaughter» of Sri «Father», Admission No. «AdmNo», is/was a bonafide student of this school, studying in Class «ClassRoman» («Class») during the academic year «AcademicYear».\n\n«HisHer» date of birth as per the school admission register is «DOB» («DOBWords»).\n\nDuring «hisHer» stay in this school «hisHer» conduct and character were found to be GOOD.',
-    FooterLeft: 'Place: «Address»\nDate: «Today»', FooterRight: 'Head Master\n«SchoolName»' },
-  { Id: 'B_TCAPP', Name: 'TC Application Letter', Kind: 'student', Mode: 'text', PerPage: '2', FontSize: '13', Title: '',
-    Body: 'To\nThe Head Master,\n«SchoolName»,\n«Address», «Mandal» Mandal.\n\nRespected Sir/Madam,\n\nSub: Request for Transfer Certificate and Study & Conduct Certificate – reg.\n\nI, «Father», parent of «Name» of Class «Class»-«Section» (Admission No. «AdmNo», PEN «PEN»), request you to kindly issue the Transfer Certificate and the Study & Conduct Certificate to my «sonOrDaughter», as «heShe» has completed «hisHer» studies in your school in the academic year «AcademicYear».\n\nThanking you,',
-    FooterLeft: 'Date: ____________', FooterRight: 'Yours faithfully,\n\n(Signature of Parent)\n«Father»' },
   { Id: 'B_SERVICE', Name: 'Service Certificate (staff)', Kind: 'staff', Mode: 'text', PerPage: '1', FontSize: '15',
     Title: 'SERVICE CERTIFICATE',
     Body: 'This is to certify that «StaffTitle» «StaffName», «Designation», has been working in this school from «DOJSchool» to this date.\n\n«StaffHisHer» date of birth as per records is «StaffDOB». «StaffHisHer» date of joining in service is «DOJService».\n\n«StaffHisHer» work and conduct are satisfactory.',
-    FooterLeft: 'Place: «Address»\nDate: «Today»', FooterRight: 'Head Master\n«SchoolName»' },
-  { Id: 'B_PTM', Name: 'PTM Invitation (edit the date)', Kind: 'student', Mode: 'text', PerPage: '3', FontSize: '13', Title: 'Parent-Teacher Meeting',
-    Body: 'Dear Sri «Father» garu,\nYou are invited to the Parent-Teacher Meeting on ____________ at ______ to know about the progress of «Name» (Class «Class»-«Section»). Please attend without fail.',
-    FooterLeft: '', FooterRight: 'Head Master\n«SchoolName»' }
+    FooterLeft: 'Place: «Address»\nDate: «Today»', FooterRight: 'Head Master\n«SchoolName»' }
 ];
+// the school's own models (laid out in the browser, not editable as text)
+const MODEL_TEMPLATES = [
+  { Id: 'M_STUDY', Name: 'Study & Conduct Certificate', Kind: 'student', Mode: 'model', Layout: 'study', PerPage: '2', FontSize: '15' },
+  { Id: 'M_TCAPP', Name: 'Application for TC / SC / Marks Memo', Kind: 'student', Mode: 'model', Layout: 'tcapp', PerPage: '2', FontSize: '14' },
+  { Id: 'M_PTM', Name: 'PTM Invitation (Parents–Teachers Meeting)', Kind: 'student', Mode: 'model', Layout: 'ptm', PerPage: '4', FontSize: '12' }
+];
+const OLD_BUILTINS = ['B_STUDY', 'B_TCAPP', 'B_PTM'];
 const STUDENT_FIELDS = ['Name', 'Father', 'Mother', 'Class', 'ClassRoman', 'Section', 'Roll', 'DOB', 'DOBWords', 'AdmNo', 'PEN', 'APAAR', 'ChildId', 'DOJ', 'JoinClass', 'Gender', 'Mobile', 'sonOrDaughter', 'heShe', 'hisHer', 'HeShe', 'HisHer', 'Photo'];
 const STAFF_FIELDS = ['StaffName', 'StaffTitle', 'Designation', 'Subject', 'StaffMobile', 'StaffDOB', 'DOJService', 'DOJCadre', 'DOJSchool', 'CFMSId', 'TreasuryId', 'StaffHeShe', 'StaffHisHer'];
 const COMMON_FIELDS = ['SchoolName', 'Address', 'Mandal', 'District', 'UDISE', 'AcademicYear', 'Today', 'HMName'];
@@ -2649,11 +2969,12 @@ function templatesList_(c) {
     rows = rows_(c.ss, 'Templates');
   }
   if (!rows.length) rows = BUILTIN_TEMPLATES.map(t => Object.assign({ Builtin: 'Yes' }, t));
+  rows = MODEL_TEMPLATES.map(t => Object.assign({ Builtin: 'Yes' }, t)).concat(rows.filter(t => !(t.Builtin === 'Yes' && OLD_BUILTINS.indexOf(t.Id) >= 0)));
   const imgs = {};
   rows_(c.ss, 'TemplateImages').forEach(r => imgs[r.Id] = 1);
   return {
     templates: rows.filter(t => c.isHM || t.Kind === 'student').map(t => ({
-      id: t.Id, name: t.Name, kind: t.Kind, mode: t.Mode || 'text', title: t.Title, body: t.Body, footerLeft: t.FooterLeft, footerRight: t.FooterRight,
+      id: t.Id, name: t.Name, kind: t.Kind, mode: t.Mode || 'text', layout: t.Layout || '', title: t.Title, body: t.Body, footerLeft: t.FooterLeft, footerRight: t.FooterRight,
       perPage: Number(t.PerPage) || 1, fontSize: Number(t.FontSize) || 14, boxes: JSON.parse(t.Boxes || '[]'), builtin: t.Builtin === 'Yes', hasImage: !!imgs[t.Id]
     })),
     fields: { student: STUDENT_FIELDS, staff: STAFF_FIELDS, common: COMMON_FIELDS }
@@ -2665,6 +2986,7 @@ function templateImageGet_(c, p) {
 }
 function templateSave_(c, p) {
   const t = p.template || {};
+  if (/^M_/.test(String(t.id || ''))) fail_('The school models are fixed; make a new format instead.');
   const name = String(t.name || '').trim().slice(0, 60) || fail_('Give the format a name.');
   const kind = t.kind === 'staff' ? 'staff' : 'student';
   const mode = t.mode === 'image' ? 'image' : 'text';
@@ -2704,6 +3026,7 @@ function templateDelete_(c, p) {
   return withLock_(() => {
     const sh = sheet_(c.ss, 'Templates');
     const rows = table_(sh).rows.map(stripR_);
+    if (/^M_/.test(String(p.id || ''))) fail_('Built-in formats can be edited but not deleted.');
     const r = rows.find(x => x.Id === p.id) || fail_('Not found.');
     if (r.Builtin === 'Yes') fail_('Built-in formats can be edited but not deleted.');
     writeAll_(sh, DATA_SCHEMA.Templates, rows.filter(x => x !== r));
@@ -2719,6 +3042,28 @@ function commonFields_(c) {
   return { SchoolName: s.SchoolName || '', Address: s.Address || '', Mandal: s.Mandal || '', District: s.District || '', UDISE: c.udise, AcademicYear: s.AcademicYear || '', Today: dmy_(todayStr_()), HMName: hm ? hm.Name : '' };
 }
 // the records that fill a template
+function romanOf_(v) {
+  const x = String(v || '').trim().toUpperCase();
+  if (!x) return '';
+  if (ROMAN_OUT.indexOf(x) > 0) return x;
+  const n = Number(x.replace(/[^0-9]/g, ''));
+  return ROMAN_OUT[n] || x;
+}
+// academic year of a date: June onwards is the new year (2020-06-12 → 2020-21, 2021-03-10 → 2020-21)
+function acadYearOf_(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})/);
+  if (!m) return '';
+  const y = Number(m[1]) - (Number(m[2]) < 6 ? 1 : 0);
+  return y + '-' + String(y + 1).slice(2);
+}
+// year shown as "left in": the leaving date if the student has left, otherwise the end of this academic year
+function leaveYear_(c, s) {
+  if ((s.Status || 'Active') !== 'Active' && /^\d{4}/.test(s.StatusDate || '')) return s.StatusDate.slice(0, 4);
+  const ye = String(c.settings.YearEnd || '');
+  if (/^\d{4}/.test(ye)) return ye.slice(0, 4);
+  const ay = String(c.settings.AcademicYear || '').match(/^(\d{4})-(\d{2,4})$/);
+  return ay ? (ay[2].length === 2 ? ay[1].slice(0, 2) + ay[2] : ay[2]) : '';
+}
 function docData_(c, p) {
   const common = commonFields_(c);
   if (p.kind === 'staff') {
@@ -2748,7 +3093,12 @@ function docData_(c, p) {
     return { _id: s.SID, _label: s.Class + '-' + s.Section + ' ' + (s.Roll ? s.Roll + '. ' : '') + s.Name,
       Name: s.Name, Father: s.Father, Mother: s.Mother, Class: s.Class, ClassRoman: ROMAN_OUT[Number(s.Class)] || s.Class, Section: s.Section, Roll: s.Roll,
       DOB: dmy_(s.DOB), DOBWords: dateWords_(s.DOB), AdmNo: s.AdmNo, PEN: s.PEN, APAAR: s.APAAR, ChildId: s.ChildId, DOJ: dmy_(s.DOJ), JoinClass: s.JoinClass,
-      Gender: s.Gender, Mobile: s.Mobile, sonOrDaughter: f ? 'daughter' : 'son', heShe: f ? 'she' : 'he', hisHer: f ? 'her' : 'his', HeShe: f ? 'She' : 'He', HisHer: f ? 'Her' : 'His',
+      Gender: s.Gender, Mobile: s.Mobile, Guardian: s.Guardian || '', Status: s.Status || 'Active',
+      JoinRoman: romanOf_(s.JoinClass), JoinYear: /^\d{4}/.test(s.DOJ || '') ? s.DOJ.slice(0, 4) : '',
+      LeaveRoman: ROMAN_OUT[Number(s.Class)] || s.Class, LeaveYear: leaveYear_(c, s),
+      JoinAY: acadYearOf_(s.DOJ), LeaveAY: (s.Status || 'Active') !== 'Active' && s.StatusDate ? acadYearOf_(s.StatusDate) : String(c.settings.AcademicYear || ''), Repeater: /^(y|yes|1|true)$/i.test(String(s.Repeater || '').trim()) ? 'YES' : 'NO',
+      SonDaughter: s.Gender === 'Female' ? 'Daughter' : (s.Gender === 'Male' ? 'Son' : 'Son/Daughter'),
+      sonOrDaughter: f ? 'daughter' : 'son', heShe: f ? 'she' : 'he', hisHer: f ? 'her' : 'his', HeShe: f ? 'She' : 'He', HisHer: f ? 'Her' : 'His',
       Photo: photos[s.SID] || '' };
   }) };
 }
@@ -2809,7 +3159,7 @@ function noticeSave_(c, p) {
   const n = p.notice || {};
   const title = String(n.title || '').trim().slice(0, 100) || fail_('Title?');
   const text = String(n.text || '').trim().slice(0, 1500);
-  if (n.until && !validDate_(n.until)) fail_('Show until: YYYY-MM-DD.');
+  if (n.until && !validDate_(n.until)) fail_('Show until: DD-MM-YYYY.');
   const classes = String(n.classes || '').split(',').map(x => x.trim()).filter(x => /^\d{1,2}$/.test(x)).join(',');
   return withLock_(() => {
     const sh = sheet_(c.ss, 'Notices');
@@ -2872,7 +3222,7 @@ function feeConfigSave_(c, p) {
   if (heads.indexOf('Transport') >= 0) fail_('"Transport" is added automatically from the route fee; use another name.');
   const st = (p.structure || []).filter(x => Number(x.amount) > 0).map(x => {
     if (heads.indexOf(x.head) < 0) fail_('Unknown head ' + x.head);
-    if (x.due && !validDate_(x.due)) fail_('Due date: YYYY-MM-DD.');
+    if (x.due && !validDate_(x.due)) fail_('Due date: DD-MM-YYYY.');
     return { Class: String(x.cls), Head: x.head, Amount: String(int_(x.amount, 1, 10000000, x.head + ' amount')), DueDate: x.due || '' };
   });
   withLock_(() => {
@@ -3434,6 +3784,11 @@ function admDefaults_(r, st) {
 }
 function schoolPlace_(st) { return String(st.Address || '').split(',')[0].trim() || st.Mandal || ''; }
 function admissionsInfo_(c) {
+  const own = ownOnly_(c);
+  if (own) {       // a class teacher: the own class, no admission numbers, no school-wide counts
+    return { own: true, nextAdmNo: '', thisYear: 0, noAdmNo: 0, year: c.settings.AcademicYear || '', yearStart: c.settings.YearStart || '', yearEnd: c.settings.YearEnd || '',
+      medium: c.settings.Medium || '', state: c.settings.State || '', classes: [own], docs: ADM_DOCS, recent: [], today: ymd_(new Date()), subcastes: [] };
+  }
   // fill the defaults once for students who came in before (UDISE+ files do not have them)
   const all = rows_(c.ss, 'Students');
   if (all.some(r => ['Nationality', 'State', 'FirstLang', 'SecondLang'].some(k => !String(r[k] || '').trim()))) {
@@ -3455,6 +3810,8 @@ function admissionSave_(c, p) {
   const classesSet = {};
   rows_(c.ss, 'Classes').forEach(r => classesSet[secKey_(r.Class, r.Section)] = 1);
   const isEdit = !!String(p.sid || '');
+  const own = ownOnly_(c);
+  if (own && !isEdit) fail_('New admissions are made by the Head Master. You can update the forms of your own class.');
   // a new admission needs the date of birth; an old student's form (from UDISE+) can be saved while details are still being collected
   if (!isEdit && !String(s.DOB || '').trim()) fail_('Date of birth is required.');
   if (!String(s.Gender || '').trim()) fail_('Choose boy, girl or TG.');
@@ -3470,6 +3827,10 @@ function admissionSave_(c, p) {
     const sh = sheet_(c.ss, 'Students');
     const rows = table_(sh).rows.map(stripR_);
     const old = editSid ? (rows.find(r => r.SID === editSid) || fail_('Student not found.')) : null;
+    if (own) {
+      if (!inOwn_(own, old)) fail_('You can update only the students of your own class (' + c.ct + ').');
+      if (clean.Class !== old.Class || clean.Section !== old.Section) fail_('Only the Head Master can move a student to another class.');
+    }
     const others = rows.filter(r => r !== old);
     clean.AdmNo = clean.AdmNo || (old ? '' : nextAdmNo_(rows));   // an old student keeps a blank number until the HM types the register number
     if (clean.AdmNo && others.some(r => String(r.AdmNo).trim().toUpperCase() === clean.AdmNo.toUpperCase())) fail_('Admission number ' + clean.AdmNo + ' is already given to another student.');
@@ -3503,7 +3864,8 @@ function admissionSave_(c, p) {
 function admissionList_(c, p) {
   const q = String(p.q || '').trim().toUpperCase(), cls = String(p.cls || ''), status = String(p.status || 'Active');
   const ph = {}; rows_(c.ss, 'Photos').forEach(r => { if (r.Data) ph[r.SID] = 1; });
-  let rows = rows_(c.ss, 'Students').filter(r => (!cls || r.Class === cls) && (status === 'all' || (r.Status || 'Active') === status) &&
+  const own = ownOnly_(c);
+  let rows = rows_(c.ss, 'Students').filter(r => (!own || inOwn_(own, r)) && (!cls || r.Class === cls) && (status === 'all' || (r.Status || 'Active') === status) &&
     (!q || String(r.Name).toUpperCase().indexOf(q) >= 0 || String(r.AdmNo).toUpperCase() === q || r.PEN === q || r.ChildId === q || String(r.Father || '').toUpperCase().indexOf(q) >= 0));
   const total = rows.length;
   rows = rows.sort((a, b) => (Number(a.Class) - Number(b.Class)) || (a.Section < b.Section ? -1 : a.Section > b.Section ? 1 : 0) || (Number(a.Roll) || 999) - (Number(b.Roll) || 999) || (a.Name < b.Name ? -1 : 1)).slice(0, 600);
@@ -3513,6 +3875,8 @@ function admissionList_(c, p) {
 }
 // every admission form of one section, for printing them together
 function admissionGetMany_(c, p) {
+  const own = ownOnly_(c);
+  if (own && (String(p.cls) !== own.cls || String(p.sec) !== own.sec)) fail_('You can print only the forms of your own class.');
   const list = rows_(c.ss, 'Students').filter(r => r.Class === String(p.cls) && r.Section === String(p.sec) && (r.Status || 'Active') === 'Active')
     .sort((a, b) => (Number(a.Roll) || 999) - (Number(b.Roll) || 999) || (a.Name < b.Name ? -1 : 1));
   if (list.length > 120) fail_('Too many students in one section to print together.');
@@ -3673,7 +4037,8 @@ function admissionUpload_(c, p) {
 const MOB_FIELDS = ['Mobile', 'AltMobile', 'WhatsApp'];
 function mobilesList_(c, p) {
   const cls = String(p.cls || ''), sec = String(p.sec || ''), q = String(p.q || '').trim().toUpperCase();
-  const all = rows_(c.ss, 'Students').filter(r => (r.Status || 'Active') === 'Active');
+  const own = ownOnly_(c);
+  const all = rows_(c.ss, 'Students').filter(r => (r.Status || 'Active') === 'Active' && (!own || inOwn_(own, r)));
   const count = {}; all.forEach(r => { if (r.Mobile) count[r.Mobile] = (count[r.Mobile] || 0) + 1; });
   let rows = all.filter(r => (!cls || r.Class === cls) && (!sec || r.Section === sec) &&
     (!q || String(r.Name).toUpperCase().indexOf(q) >= 0 || String(r.Father || '').toUpperCase().indexOf(q) >= 0 || String(r.AdmNo).toUpperCase() === q || MOB_FIELDS.some(k => r[k] && String(r[k]).indexOf(q) >= 0)));
@@ -3695,6 +4060,8 @@ function mobilesSave_(c, p) {
     const sh = sheet_(c.ss, 'Students');
     const rows = table_(sh).rows.map(stripR_);
     const by = {}; rows.forEach(r => by[r.SID] = r);
+    const own = ownOnly_(c);
+    if (own && ch.some(x => by[x.sid] && !inOwn_(own, by[x.sid]))) fail_('You can update only the students of your own class (' + c.ct + ').');
     const log = [];
     ch.forEach(x => {
       const r = by[x.sid]; if (!r) return;
@@ -3856,6 +4223,8 @@ function marksImport_(c, p) {
 // one admission, for the printed admission form
 function admissionGet_(c, p) {
   const r = rows_(c.ss, 'Students').find(x => x.SID === p.sid) || fail_('Student not found.');
+  const own = ownOnly_(c);
+  if (own && !inOwn_(own, r)) fail_('You can open only the students of your own class (' + c.ct + ').');
   const out = { student: stripR_(r), school: { name: c.settings.SchoolName || '', udise: c.udise, address: [c.settings.Address, c.settings.Mandal, c.settings.District].filter(Boolean).join(', ') },
     dobWords: r.DOB ? dateWords_(r.DOB) : '' };
   if (c.isHM) out.priv = stripR_(rows_(priv_(c), 'StudentsPrivate').find(x => x.SID === p.sid) || { SID: p.sid });
@@ -3868,7 +4237,7 @@ function admissionGet_(c, p) {
 // the admission register: every admission between two dates, in admission-number order
 function admissionRegister_(c, p) {
   const from = String(p.from || c.settings.YearStart || ''), to = String(p.to || c.settings.YearEnd || '');
-  if ((from && !validDate_(from)) || (to && !validDate_(to))) fail_('Dates must be YYYY-MM-DD.');
+  if ((from && !validDate_(from)) || (to && !validDate_(to))) fail_('Dates must be DD-MM-YYYY.');
   const rows = rows_(c.ss, 'Students').filter(r => r.AdmNo && r.DOJ && (!from || r.DOJ >= from) && (!to || r.DOJ <= to))
     .sort((a, b) => admNoNum_(a.AdmNo) - admNoNum_(b.AdmNo) || (a.DOJ < b.DOJ ? -1 : 1));
   const head = ['Adm No', 'Date of Admission', 'Name', 'Gender', 'Date of Birth', 'Father', 'Mother', 'Class Admitted', 'Previous School', 'Prev TC No',
@@ -3878,16 +4247,16 @@ function admissionRegister_(c, p) {
 }
 
 function moduleActions_() { return {
-  admissionsInfo: { need: P.hmDeo, run: admissionsInfo_ },
-  admissionSave: { need: P.hmDeo, run: admissionSave_ },
-  admissionGet: { need: P.hmDeo, run: admissionGet_ },
+  admissionsInfo: { need: P.hmDeoCt, run: admissionsInfo_ },
+  admissionSave: { need: P.hmDeoCt, run: admissionSave_ },
+  admissionGet: { need: P.hmDeoCt, run: admissionGet_ },
   admissionRegister: { need: P.hmDeo, run: admissionRegister_ },
-  admissionList: { need: P.hmDeo, run: admissionList_ },
-  admissionGetMany: { need: P.hmDeo, run: admissionGetMany_ },
+  admissionList: { need: P.hmDeoCt, run: admissionList_ },
+  admissionGetMany: { need: P.hmDeoCt, run: admissionGetMany_ },
   admissionUpload: { need: P.hmDeo, run: admissionUpload_ },
   marksImport: { need: P.hm, run: marksImport_ },
-  mobilesList: { need: P.hmDeo, run: mobilesList_ },
-  mobilesSave: { need: P.hmDeo, run: mobilesSave_ },
+  mobilesList: { need: P.hmDeoCt, run: mobilesList_ },
+  mobilesSave: { need: P.hmDeoCt, run: mobilesSave_ },
   switchesGet: { need: P.hm, run: switchesGet_ },
   switchesSave: { need: P.hm, run: switchesSave_ },
 
@@ -3915,7 +4284,7 @@ function moduleActions_() { return {
   templateDelete: { need: P.hm, run: templateDelete_ },
   docData: { need: P.hmCt, run: docData_ },
 
-  msgData: { need: P.hmCt, run: msgData_ },
+  msgData: { need: P.hm, run: msgData_ },
   smsConfigGet: { need: P.hm, run: smsConfigGet_ },
   smsConfigSave: { need: P.hm, run: smsConfigSave_ },
   smsSend: { need: P.hm, run: smsSend_ },

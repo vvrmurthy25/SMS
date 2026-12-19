@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-smst="rs">
 <head>
 <!--SMS_TOOL_DATA-->
 <script>
@@ -140,6 +140,7 @@ a.ssat-home,.ssat-home{background:transparent!important;color:#14532D!important;
 
 #setup .bar,.wrap>.bar,#dutyRows>*,.roles,.rolegrid>*{background:transparent!important;border:0!important;border-bottom:1.5px dotted rgba(110,125,140,.6)!important;border-radius:0!important;box-shadow:none!important}
 </style>
+<link rel="stylesheet" href="sms-tools.css">
 </head>
 <body>
 <main class="wrap">
@@ -614,5 +615,7 @@ async function download(){const btn=$('#dl'),t=btn.textContent;if(!window.html2p
   });
 })();
 </script>
+<!-- on-screen look of the controls (not the papers); last so it comes after the styles added while loading -->
+<link rel="stylesheet" href="sms-tools.css">
 </body>
 </html>

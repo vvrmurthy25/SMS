@@ -1,0 +1,131 @@
+/* School Management System – Reports & Cards pages (T_*.html): on-screen look only.
+ *
+ * These pages make papers: report cards, rank lists, subject analyses, dashboards.
+ * Nothing here touches a paper. Every rule is inside "@media screen" and is aimed at the
+ * controls around the paper (top bar, headings, panels, buttons, fields). The pages
+ * themselves (.card on the report-card pages, .pg, #pages) print and download as before.
+ * Colours change only in the light appearance; the pages' own dark appearance is kept.
+ */
+
+@font-face{font-family:"Inter Variable";font-style:normal;font-display:swap;font-weight:100 900;
+  src:url(fonts/inter-latin-ext-wght-normal.woff2) format("woff2-variations"),url(fonts/inter-latin-ext-wght-normal.woff2) format("woff2");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Inter Variable";font-style:normal;font-display:swap;font-weight:100 900;
+  src:url(fonts/inter-latin-wght-normal.woff2) format("woff2-variations"),url(fonts/inter-latin-wght-normal.woff2) format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+@media screen{
+
+html[data-smst]{
+  --t-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Variable","Inter","Segoe UI",Roboto,"Noto Sans Telugu","Nirmala UI",Arial,sans-serif;
+  --t-ink:#1d1d1f; --t-mute:#6e6e73; --t-pri:#0071e3; --t-fill:#ececf0; --t-ease:cubic-bezier(.25,.1,.25,1);
+  --t-ring:0 0 0 4px rgba(0,113,227,.18); --t-sh:0 0 0 1px rgba(0,0,0,.035),0 1px 2px rgba(0,0,0,.04)}
+
+/* ---- the bar that goes back to the school's app (all seven pages) ---- */
+html[data-smst] .ssat-home{display:flex;align-items:center;min-height:48px;padding:10px 20px;padding-top:calc(10px + env(safe-area-inset-top,0px));
+  font:500 14px/1.3 var(--t-font);letter-spacing:-.012em;color:var(--t-ink)!important;background:#fff;border-bottom:1px solid rgba(0,0,0,.08);transition:color .15s var(--t-ease)}
+html[data-smst] .ssat-home:hover{color:var(--t-pri)!important}
+html[data-smst] .ssat-home:focus-visible{outline:0;box-shadow:inset var(--t-ring)}
+
+/* ---- dashboards: attendance, class, school ---- */
+html[data-smst~="dash"]{--head:var(--t-font);--body:var(--t-font)}
+html[data-smst~="dash"] body{letter-spacing:-.011em}
+html[data-smst~="dash"] .wrap{max-width:940px;padding:28px 18px 56px}
+html[data-smst~="dash"] h1{font:600 clamp(28px,4.6vw,40px)/1.08 var(--t-font);letter-spacing:-.032em;margin:4px 0 6px}
+html[data-smst~="dash"] .sub{font-size:15px;margin:0 0 22px}
+html[data-smst~="dash"] .ctl{gap:12px;margin-bottom:18px}
+html[data-smst~="dash"] .ctl label{font-size:12.5px;font-weight:500}
+html[data-smst~="dash"] select{min-height:40px;border-radius:10px;padding:6px 32px 6px 12px;font:500 15px var(--t-font);-webkit-appearance:none;appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%236e6e73' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 11px center;background-size:12px;transition:box-shadow .15s var(--t-ease),border-color .15s var(--t-ease)}
+html[data-smst~="dash"] select:focus{outline:0;border-color:var(--t-pri);box-shadow:var(--t-ring)}
+html[data-smst~="dash"] .pbtn{min-height:40px;border-radius:980px;border:0;padding:6px 20px;font:500 14.5px var(--t-font);background:var(--ink);color:var(--bg);transition:opacity .15s var(--t-ease),transform .12s var(--t-ease)}
+html[data-smst~="dash"] .pbtn:hover{opacity:.86}
+html[data-smst~="dash"] .pbtn:active{transform:scale(.975)}
+html[data-smst~="dash"] .pbtn:focus-visible{outline:0;box-shadow:var(--t-ring)}
+html[data-smst~="dash"] .card,html[data-smst~="dash"] .kpi{border-radius:20px}
+html[data-smst~="dash"] .card{padding:20px 20px 22px;margin-bottom:16px}
+html[data-smst~="dash"] .kpi{padding:16px 12px}
+html[data-smst~="dash"] .kpis{gap:14px;margin-bottom:16px}
+html[data-smst~="dash"] .row2{gap:16px}
+html[data-smst~="dash"] .ct{font:600 16px/1.25 var(--t-font);letter-spacing:-.016em;margin-bottom:14px}
+html[data-smst~="dash"] .kpi b{font:600 32px/1.1 var(--t-font);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+html[data-smst~="dash"] .kpi span{font-size:12.5px;font-weight:500}
+html[data-smst~="dash"] .gzc{border-radius:16px}
+html[data-smst~="dash"] .gzc h4,html[data-smst~="dash"] .chip b,html[data-smst~="dash"] .rn,html[data-smst~="dash"] .gn{letter-spacing:-.02em}
+html[data-smst~="dash"] .msg,html[data-smst~="dash"] .warn,html[data-smst~="dash"] .ok{border-radius:16px}
+
+/* ---- rank list & grading abstract ---- */
+html[data-smst~="rs"] .wrap{max-width:940px;padding:28px 18px 56px}
+html[data-smst~="rs"] h1{font:600 clamp(28px,4.6vw,40px)/1.08 var(--t-font);letter-spacing:-.032em;margin:4px 0 8px}
+html[data-smst~="rs"] .lead{font:15px/1.47 var(--t-font);letter-spacing:-.011em;margin:0 0 22px}
+html[data-smst~="rs"] .ctl{font-family:var(--t-font);letter-spacing:-.011em;border:0;border-radius:20px;padding:20px;box-shadow:var(--t-sh)}
+html[data-smst~="rs"] .ctl label{font-size:12.5px;font-weight:500;margin-bottom:6px}
+html[data-smst~="rs"] .ctl select,html[data-smst~="rs"] .ctl input{min-height:42px;border-width:1px;border-radius:10px;padding:8px 12px;font:500 15px var(--t-font)}
+html[data-smst~="rs"] .ctl select:focus,html[data-smst~="rs"] .ctl input:focus,html[data-smst~="rs"] .btn:focus-visible{outline:0;border-color:var(--t-pri);box-shadow:var(--t-ring)}
+html[data-smst~="rs"] .btn{min-height:42px;padding:9px 22px;border-radius:980px;font:500 15px var(--t-font);letter-spacing:-.012em;transition:background .15s var(--t-ease),transform .12s var(--t-ease)}
+html[data-smst~="rs"] .btn:active{transform:scale(.975)}
+html[data-smst~="rs"] .note{font-family:var(--t-font);font-size:13px}
+html[data-smst~="rs"] .msg{font-family:var(--t-font);border:0;border-radius:16px}
+html[data-smst~="rs"] .pv{margin-top:26px}
+html[data-smst~="rs"] .pv>h2{font:600 17px/1.25 var(--t-font);letter-spacing:-.018em;margin:0 0 12px}
+
+/* ---- subject analysis ---- */
+html[data-smst~="sa"] .wrap{max-width:940px;padding:28px 18px 56px}
+html[data-smst~="sa"] .top{margin:4px 2px 24px}
+html[data-smst~="sa"] .top h1{font:600 clamp(28px,4.6vw,40px)/1.08 var(--t-font);letter-spacing:-.032em}
+html[data-smst~="sa"] .top p{font:15px/1.47 var(--t-font);letter-spacing:-.011em;margin-top:8px}
+html[data-smst~="sa"] .box{font-family:var(--t-font);letter-spacing:-.011em;border:0;border-radius:20px;padding:20px 22px;margin-bottom:16px;box-shadow:var(--t-sh)}
+html[data-smst~="sa"] .box h2{font:600 17px/1.25 var(--t-font);letter-spacing:-.018em;margin-bottom:14px}
+html[data-smst~="sa"] .box h2 i{width:24px;height:24px;font-size:13px;font-weight:600}
+html[data-smst~="sa"] label.f{font-size:12.5px;font-weight:500;gap:6px}
+html[data-smst~="sa"] label.f input,html[data-smst~="sa"] .box input[type=text]{border-radius:10px;padding:9px 12px;font:15px var(--t-font);transition:box-shadow .15s var(--t-ease),border-color .15s var(--t-ease)}
+html[data-smst~="sa"] label.f input:focus-visible,html[data-smst~="sa"] .box input[type=text]:focus-visible{outline:0;border-color:var(--t-pri);box-shadow:var(--t-ring)}
+html[data-smst~="sa"] .btn{border-radius:980px;padding:9px 20px;font:500 14.5px var(--t-font);letter-spacing:-.012em;transition:opacity .15s var(--t-ease),transform .12s var(--t-ease)}
+html[data-smst~="sa"] .btn:hover:not(:disabled){opacity:.86}
+html[data-smst~="sa"] .btn:active:not(:disabled){transform:scale(.975)}
+html[data-smst~="sa"] .btn:focus-visible{outline:0;box-shadow:var(--t-ring)}
+html[data-smst~="sa"] .dz{border-width:1.5px;border-radius:16px}
+html[data-smst~="sa"] .bar{font-family:var(--t-font);padding:12px 0}
+html[data-smst~="sa"] .bar h3{font:600 17px/1.25 var(--t-font);letter-spacing:-.018em}
+
+/* ---- report cards and digital progress cards (never in the parent's view of a card) ---- */
+html[data-smst~="rc"] body:not(.parent)>header{padding:26px 20px 8px;border-bottom:0;background:transparent}
+html[data-smst~="rc"] body:not(.parent)>header h1{max-width:1000px;margin:0 auto;font:600 clamp(26px,4.2vw,36px)/1.1 var(--t-font);letter-spacing:-.03em}
+html[data-smst~="rc"] body:not(.parent) main{padding:16px 20px 56px}
+html[data-smst~="rc"] body:not(.parent) .panel{font-family:var(--t-font);letter-spacing:-.011em;border:0;border-radius:20px;padding:20px 22px;margin-bottom:16px;box-shadow:var(--t-sh)}
+html[data-smst~="rc"] body:not(.parent) .panel label{font-size:12.5px;font-weight:500;margin-bottom:6px}
+html[data-smst~="rc"] body:not(.parent) .panel input[type=text],html[data-smst~="rc"] body:not(.parent) .panel input[type=number]{border-radius:10px;padding:9px 12px;font:15px var(--t-font);transition:box-shadow .15s var(--t-ease),border-color .15s var(--t-ease)}
+html[data-smst~="rc"] body:not(.parent) .panel input:focus,html[data-smst~="rc"] body:not(.parent) .bar select:focus{outline:0;border-color:var(--t-pri);box-shadow:var(--t-ring)}
+html[data-smst~="rc"] body:not(.parent) .drop{border-width:1.5px;border-radius:16px}
+html[data-smst~="rc"] body:not(.parent) .panel .btn,html[data-smst~="rc"] body:not(.parent) .bar .btn{border-radius:980px;padding:9px 18px;font:500 14px/1.2 var(--t-font);letter-spacing:-.012em;transition:opacity .15s var(--t-ease),transform .12s var(--t-ease)}
+html[data-smst~="rc"] body:not(.parent) .panel .btn:hover,html[data-smst~="rc"] body:not(.parent) .bar .btn:hover{opacity:.86}
+html[data-smst~="rc"] body:not(.parent) .panel .btn:active,html[data-smst~="rc"] body:not(.parent) .bar .btn:active{transform:scale(.975)}
+html[data-smst~="rc"] body:not(.parent) .panel .btn:focus-visible,html[data-smst~="rc"] body:not(.parent) .bar .btn:focus-visible{outline:0;box-shadow:var(--t-ring)}
+html[data-smst~="rc"] body:not(.parent) .bar{font-family:var(--t-font);letter-spacing:-.011em;gap:10px;margin-bottom:16px}
+html[data-smst~="rc"] body:not(.parent) .bar .grp{border:0;border-radius:18px;padding:10px 14px;gap:8px;box-shadow:var(--t-sh)}
+html[data-smst~="rc"] body:not(.parent) .bar select{border-radius:10px;padding:8px 12px;font:15px var(--t-font)}
+html[data-smst~="rc"] body:not(.parent) .pick{border:0;border-radius:16px;padding:10px;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 20px 50px -16px rgba(0,0,0,.3)}
+html[data-smst~="rc"] body:not(.parent) #setup #ok,html[data-smst~="rc"] body:not(.parent) #setup #err{font-family:var(--t-font)}
+
+/* ---- colours: light appearance only ---- */
+@media (prefers-color-scheme:light){
+  html[data-smst~="dash"]{--bg:#f5f5f7;--ink:#1d1d1f;--muted:#6e6e73;--hair:#e4e4e9;--track:#ececf0}
+  html[data-smst~="dash"] .card,html[data-smst~="dash"] .kpi{border-color:transparent;box-shadow:var(--t-sh)}
+  html[data-smst~="dash"] select{border-color:#d2d2d7}
+  html[data-smst~="rs"] body{background:#f5f5f7}
+  html[data-smst~="rs"] h1,html[data-smst~="rs"] .pv>h2{color:var(--t-ink)}
+  html[data-smst~="rs"] .lead,html[data-smst~="rs"] .note{color:var(--t-mute)}
+  html[data-smst~="rs"] .ctl select,html[data-smst~="rs"] .ctl input{border-color:#d2d2d7}
+  html[data-smst~="rs"] .btn{background:var(--t-ink)}
+  html[data-smst~="rs"] .btn:hover{background:#000}
+  html[data-smst~="rs"] .msg{background:#fff6e5;color:#6b3a00}
+  html[data-smst~="sa"]{--bg:#f5f5f7;--fg:#1d1d1f;--mu:#6e6e73;--bd:#d2d2d7;--ink:#1d1d1f;--fld:#fff}
+  html[data-smst~="rc"]:not(:has(body.parent)){--bg:#f5f5f7;--fg:#1d1d1f;--mu:#6e6e73;--bd:#d2d2d7;--ac:#0071e3}
+  html[data-smst~="rc"] body:not(.parent) .panel input[type=text],html[data-smst~="rc"] body:not(.parent) .panel input[type=number]{background:#fff}
+  html[data-smst~="rc"] body:not(.parent) .panel .btn.s,html[data-smst~="rc"] body:not(.parent) .bar .btn.s{background:var(--t-fill);border-color:transparent}
+}
+
+@media (prefers-reduced-motion:reduce){html[data-smst] *{transition-duration:.01ms!important}}
+
+} /* end @media screen */

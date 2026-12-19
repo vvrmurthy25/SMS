@@ -57,7 +57,9 @@ window.SMS_SHA256 = sha256Bytes;
   var SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
   var DRIVE = 'https://www.googleapis.com/drive/v3/files';
   var SCOPES = 'openid email profile https://www.googleapis.com/auth/drive.file';
-  var STALE_MS = 45000;
+  var STALE_MS = 45000;       // after this, a file is read again (other people's changes)
+  var HARD_MS = 12 * 3600000; // up to this age a screen answers at once from memory and the file is re-read right afterwards (the screen is redrawn
+                              // if nobody has touched it); a change is never made from memory: every save reads the file from Google first
 
   var L = { tidy: {},
     email: '', token: '', exp: 0,
@@ -104,7 +106,7 @@ window.SMS_SHA256 = sha256Bytes;
         var w = tokenWaiters; tokenWaiters = [];
         if (!r || r.error || !r.access_token) {
           var er = (r && r.error) || '';
-          var m = er === 'access_denied' ? 'Google did not allow this sign-in. Use the Head Master Gmail, and allow the access Google asks for. (Administrator: while the app is in testing, this Gmail must be in the test users list.)'
+          var m = er === 'access_denied' ? 'Google did not allow this sign-in. Use your school Gmail, and allow the access Google asks for. (Administrator: while the app is in testing, this Gmail must be in the test users list.)'
             : ((r && (r.error_description || r.error)) || 'Sign-in was cancelled.');
           w.forEach(function (x) { x.rej(new Error(m)); }); return;
         }
@@ -144,27 +146,61 @@ window.SMS_SHA256 = sha256Bytes;
   function signedIn() { return !!L.token && L.exp > Date.now(); }
 
   /* ---------- the sign-in screen (shown before anything else, and when the hour-long Google session ends) ---------- */
+  var signInPending = null;
+  /* Which of the two cards on the first page was tapped: 'hm' (Head Master) or 'staff' (teacher). Kept for this tab only.
+   * It does not decide what anyone may do (the school's own file decides that); it only chooses which page a Gmail
+   * that no school knows yet is shown: the school set-up form (Head Master) or "ask your Head Master" (teacher). */
+  function setRole(r) { try { sessionStorage.setItem('sms4role', r === 'staff' ? 'staff' : 'hm'); } catch (e) { } }
+  function getRole() { try { return sessionStorage.getItem('sms4role') || ''; } catch (e) { return ''; } }
+  /* Each time a Head Master signs in, the sign-in list is told the school name and the Head Master's name and mobile
+   * (the list reads the Gmail from the Google token). Once for each sign-in, beside the work: nobody waits for it,
+   * and a list that does not know this message yet simply answers "bad request". */
+  function hmSignInNote(b) {
+    try {
+      if (!b || !b.me || !b.me.isHM || !b.udise || !L.token || !CFG.LICENCE_URL) return;
+      var k = 'sms4hmlog', mark = L.email + '|' + b.udise + '|' + L.exp;
+      try { if (sessionStorage.getItem(k) === mark) return; sessionStorage.setItem(k, mark); } catch (e) { }
+      fetch(CFG.LICENCE_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'hmlogin', token: L.token, udise: b.udise, school: (b.school && b.school.name) || '',
+          hmName: (b.hm && b.hm.name) || '', hmPhone: (b.hm && b.hm.phone) || '' }) }).catch(function () { });
+    } catch (e) { }
+  }
   function signInScreen(msg) {
+    if (signInPending) return signInPending;
+    signInPending = signInCard(msg).then(function (v) { signInPending = null; return v; });
+    return signInPending;
+  }
+  function signInCard(msg) {
     return new Promise(function (resolve) {
       var old = document.getElementById('smsSignIn'); if (old) old.remove();
       var d = document.createElement('div');
       d.id = 'smsSignIn';
       d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
       var G_LOGO = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
-      d.innerHTML = '<div class="smsLand"><div class="smsSiCard"><div class="smsSiLogo" aria-hidden="true">🏫</div><h1>School Management System</h1>' +
-        '<p class="smsSiTag">Head Master sign in</p>' +
-        '<p>' + (msg || 'Sign in with the Gmail registered as the Head Master of your school.') + '</p>' +
-        '<button type="button" id="smsSiBtn">' + G_LOGO + '<span>Sign in with Google</span></button><p class="smsSiErr" id="smsSiErr" role="alert"></p>' +
-        '<p class="smsSiNote">After signing in, you will enter your school UDISE code and secret key.</p>' +
-        '<p class="smsSiNote">🔒 The school’s data stays in the Head Master’s own Google Drive.</p></div></div>';
+      var IC_HM = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V10l7-5 7 5v11"/><path d="M10 21v-5h4v5"/><path d="M12 5V2.5h3"/></svg>';
+      var IC_TE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1-4 4-6 7.5-6s6.5 2 7.5 6"/></svg>';
+      d.innerHTML = '<div class="smsLand"><div class="smsSiCard"><div class="smsSiLogo" aria-hidden="true">' + (window.SMS_IC ? SMS_IC.mark : '🏫') + '</div><h1>School Management System</h1>' +
+        '<p class="smsSiTag">Head Master and teacher sign in</p>' +
+        (msg ? '<p>' + msg + '</p>' : '') +
+        '<p class="smsSiAsk" id="smsSiAsk">Who is signing in?</p>' +
+        '<div class="smsSiWho" role="group" aria-labelledby="smsSiAsk">' +
+        '<button type="button" class="smsSiOpt" data-role="hm"><span class="smsSiOptIc" aria-hidden="true">' + IC_HM + '</span><span class="smsSiOptTx"><b>Head Master</b><small>Sign in here. The first time, you set up your school once.</small></span><span class="smsSiOptG" aria-hidden="true">' + G_LOGO + '</span></button>' +
+        '<button type="button" class="smsSiOpt" data-role="staff"><span class="smsSiOptIc" aria-hidden="true">' + IC_TE + '</span><span class="smsSiOptTx"><b>Teacher</b><small>Sign in with the Gmail your Head Master added.</small></span><span class="smsSiOptG" aria-hidden="true">' + G_LOGO + '</span></button>' +
+        '</div><p class="smsSiErr" id="smsSiErr" role="alert"></p>' +
+        '<p class="smsSiNote">Both sign in with Google. No code or password is needed.</p>' +
+        '<p class="smsSiNote">The school’s data stays in the Head Master’s own Google Drive. Each sign-in (Gmail, school, date and time; for a Head Master also the mobile number) is recorded by the site administrator.</p>' +
+        '<div class="smsSiAbout">' + ((document.getElementById('smsAbout') || {}).innerHTML || '') + '</div></div></div>';
       document.body.appendChild(d);
-      var btn = d.querySelector('#smsSiBtn');
+      var btns = [].slice.call(d.querySelectorAll('.smsSiOpt'));
       gisReady().then(function () { initClient(); }, function (e) { d.querySelector('#smsSiErr').textContent = e.message; });
-      btn.onclick = function () {
-        btn.disabled = true; d.querySelector('#smsSiErr').textContent = '';
-        requestToken(L.email ? '' : 'select_account').then(function () { d.remove(); resolve(); },
-          function (e) { btn.disabled = false; d.querySelector('#smsSiErr').textContent = e.message; });
-      };
+      btns.forEach(function (btn) {
+        btn.onclick = function () {
+          btns.forEach(function (x) { x.disabled = true; }); d.querySelector('#smsSiErr').textContent = '';
+          setRole(btn.getAttribute('data-role'));
+          requestToken(L.email ? '' : 'select_account').then(function () { try { if (window.SMS_bootName) window.SMS_bootName(L.email); } catch (e) { } d.remove(); resolve(); },
+            function (e) { btns.forEach(function (x) { x.disabled = false; }); d.querySelector('#smsSiErr').textContent = e.message; });
+        };
+      });
     });
   }
   function ensureAuth() {
@@ -191,17 +227,79 @@ window.SMS_SHA256 = sha256Bytes;
     }, function () { throw new Error('No internet connection. Your last change was not saved; check the internet and try again.'); });
   }
 
+  /* ---------------- a copy of the school file kept in this browser ----------------
+   * The next visit opens from this copy at once and reads the real file from Google right after.
+   * It is kept per Gmail, thrown away on sign-out, when access is lost, or after 12 hours.
+   * A change is never made from the copy: every save reads the file from Google first. */
+  var COPY_MAX_MS = 12 * 3600000, idbP = null;
+  function idb() {
+    if (idbP) return idbP;
+    idbP = new Promise(function (res) {
+      try {
+        var rq = indexedDB.open('sms4', 1);
+        rq.onupgradeneeded = function () { rq.result.createObjectStore('files'); };
+        rq.onsuccess = function () { res(rq.result); };
+        rq.onerror = rq.onblocked = function () { res(null); };
+      } catch (e) { res(null); }
+    });
+    return idbP;
+  }
+  function idbDo(mode, fn) {
+    return idb().then(function (db) {
+      if (!db) return null;
+      return new Promise(function (res) {
+        try {
+          var tx = db.transaction('files', mode), rq = fn(tx.objectStore('files'));
+          tx.oncomplete = function () { res(rq ? rq.result : null); };
+          tx.onerror = tx.onabort = function () { res(null); };
+        } catch (e) { res(null); }
+      });
+    });
+  }
+  function keepCopy() {
+    clearTimeout(keepCopy.t);
+    keepCopy.t = setTimeout(function () {
+      if (!L.email || !L.token || L.copyOff || !Object.keys(L.files).length) return;
+      var files = {};
+      Object.keys(L.files).forEach(function (id) { var f = L.files[id]; files[id] = { id: f.id, name: f.name, sheets: f.sheets }; });
+      idbDo('readwrite', function (st) { return st.put({ at: Date.now(), files: files }, L.email); });
+    }, 1500);
+  }
+  function dropCopy() { clearTimeout(keepCopy.t); if (L.email) idbDo('readwrite', function (st) { return st['delete'](L.email); }); }
+  function useCopy() {
+    if (!L.email || L.copied === L.email) return Promise.resolve();
+    L.copied = L.email;
+    if (Object.keys(L.files).length) return Promise.resolve();
+    return idbDo('readonly', function (st) { return st.get(L.email); }).then(function (rec) {
+      if (!rec || !rec.files || Date.now() - rec.at > COPY_MAX_MS || Object.keys(L.files).length) return;
+      Object.keys(rec.files).forEach(function (id) { var f = rec.files[id]; f.loadedAt = Date.now() - STALE_MS - 1000; f.copy = true; L.files[id] = f; });   // "a little old": answered at once, read again right after
+    }, function () { });
+  }
+
+  function valuesUrl(id, names) {
+    return SHEETS + '/' + encodeURIComponent(id) + '/values:batchGet?' + names.map(function (n) { return 'ranges=' + encodeURIComponent(a1(n)); }).join('&') +
+      '&majorDimension=ROWS&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING';
+  }
   function loadFile(id) {
+    // a file read before: its tab names are known, so the values are asked for at the same time as the tab list
+    var known = L.files[id] ? L.files[id].sheets.map(function (s) { return s.name; }) : null;
+    var early = known && known.length ? api('GET', valuesUrl(id, known)).then(function (v) { return v; }, function () { return null; }) : null;
     return api('GET', SHEETS + '/' + encodeURIComponent(id) + '?fields=spreadsheetId,properties.title,sheets.properties(sheetId,title,index,gridProperties)').then(function (meta) {
       var props = (meta.sheets || []).map(function (s) { return s.properties; }).sort(function (a, b) { return a.index - b.index; });
-      var q = props.map(function (p) { return 'ranges=' + encodeURIComponent(a1(p.title)); }).join('&');
-      return api('GET', SHEETS + '/' + encodeURIComponent(id) + '/values:batchGet?' + q + '&majorDimension=ROWS&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING').then(function (vals) {
-        var vr = vals.valueRanges || [];
+      var names = props.map(function (p) { return p.title; });
+      var sameTabs = !!known && known.length === names.length && names.every(function (n) { return known.indexOf(n) >= 0; });
+      var useEarly = sameTabs && early ? early : Promise.resolve(null);
+      return useEarly.then(function (v) {
+        if (v) return { names: known, vals: v };
+        return api('GET', valuesUrl(id, names)).then(function (v2) { return { names: names, vals: v2 }; });
+      }).then(function (got) {
+        var vr = got.vals.valueRanges || [], byName = {};
+        got.names.forEach(function (n, k) { byName[n] = (vr[k] && vr[k].values) || []; });
         L.files[id] = {
           id: id, name: meta.properties.title, loadedAt: Date.now(),
-          sheets: props.map(function (p, i) {
+          sheets: props.map(function (p) {
             var g = p.gridProperties || {};
-            return { sheetId: p.sheetId, name: p.title, data: (vr[i] && vr[i].values) || [], frozen: g.frozenRowCount || 0, gridRows: g.rowCount || 1000, gridCols: g.columnCount || 26 };
+            return { sheetId: p.sheetId, name: p.title, data: byName[p.title] || [], frozen: g.frozenRowCount || 0, gridRows: g.rowCount || 1000, gridCols: g.columnCount || 26 };
           })
         };
         delete L.callErr[id];
@@ -211,6 +309,7 @@ window.SMS_SHA256 = sha256Bytes;
       if (e.status === 403 || e.status === 404) {
         L.callErr[id] = 'You do not have permission to access the requested document.';
         L.noAccess = id;
+        delete L.files[id];          // nothing of a file this Gmail may no longer open stays readable
         return;
       }
       throw e;
@@ -228,6 +327,11 @@ window.SMS_SHA256 = sha256Bytes;
       return api('POST', DRIVE + '/' + encodeURIComponent(n.srcId) + '/copy?fields=id', { name: n.name }).then(function (r) {
         L.resolved[n.key] = r.id; return loadFile(r.id).then(function () { L.fresh[r.id] = true; });
       });
+    }
+    if (n.kind === 'find') {
+      var q = "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false and name contains 'SMS Data' and 'me' in owners";
+      return api('GET', DRIVE + '?q=' + encodeURIComponent(q) + '&orderBy=createdTime%20desc&pageSize=30&fields=files(id,name,createdTime)')
+        .then(function (r) { L.resolved[n.key] = (r && r.files) || []; }, function () { L.resolved[n.key] = []; });
     }
     if (n.kind === 'fetch') {
       var opt = n.opt || {}, url = n.url, init = { method: String(opt.method || 'get').toUpperCase() };
@@ -293,9 +397,14 @@ window.SMS_SHA256 = sha256Bytes;
       if (clear.length) p = p.then(function () { return api('POST', SHEETS + '/' + encodeURIComponent(id) + '/values:batchClear', { ranges: clear }); });
       if (data.length) p = p.then(function () { return api('POST', SHEETS + '/' + encodeURIComponent(id) + '/values:batchUpdate', { valueInputOption: 'RAW', data: data }); });
       var headChanged = f.sheets.some(function (sh) { var o = oldById[sh.sheetId] && added.indexOf(sh) < 0 ? oldById[sh.sheetId] : null; return !o || !rowsEqual((o.data || [])[0], sh.data[0]); });
-      return p.then(function () { f.loadedAt = Date.now(); if (added.length || headChanged || !L.tidy[id]) return tidyFile(id); });
+      return p.then(function () {
+        f.loadedAt = Date.now();
+        if (added.length || headChanged || !L.tidy[id]) { L.tidy[id] = Date.now(); later(function () { return tidyFile(id); }); }
+      });
     });
   }
+  // work that can wait until the answer has been shown (it still runs one thing at a time)
+  function later(fn) { setTimeout(function () { L.queue = L.queue.then(fn).catch(function () { }); }, 0); }
   /* keep the school's Google Sheets neat: tabs in a fixed order, the heading row frozen, bold and shaded, columns sized to fit */
   function tidyFile(id) {
     var f = L.files[id]; if (!f) return Promise.resolve();
@@ -499,7 +608,9 @@ window.SMS_SHA256 = sha256Bytes;
       createTemplateFromFile: function () { throw new Error('Not used in the browser.'); }
     },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: function (s) { return { setMimeType: function () { return this; }, getContent: function () { return s; } }; } },
-    Logger: { log: function () { } }
+    Logger: { log: function () { } },
+    // the signed-in user's own "SMS Data" files (only files this app made with this Gmail can be seen)
+    SMSDrive: { myDataFiles: function () { var k = 'find#mine', r = L.resolved[k]; if (!r) needIt({ kind: 'find', key: k }); return r; } }
   };
 
   /* ---------------- running an action ---------------- */
@@ -515,14 +626,63 @@ window.SMS_SHA256 = sha256Bytes;
   }
   function run(fn, args) {
     var job = L.queue.then(function () { return runNow(fn, args); });
-    L.queue = job.catch(function () { });
+    L.queue = job.catch(function () { }).then(refreshLater).then(function () { keepCopy(); licenceRefresh(); });
     return job;
   }
-  function runNow(fn, args) {
+  /* The sign-in list (Apps Script) takes a second or two to answer. A school that was checked in the last days opens at once
+   * (sms-core.js, licence_), and the list is asked here, beside the work, not in front of it.
+   * A school the owner has stopped is closed as soon as the answer arrives. */
+  var licBusy = false, licAt = 0;
+  function licenceRefresh() {
+    try {
+      var udise = lsGet(lsKey('p:UDISE'));
+      if (!udise || !L.token || licBusy || Date.now() - licAt < 60000 || !CFG.LICENCE_URL) return;
+      var ck = lsKey('c:lic_' + udise), hit = null;
+      try { var o = JSON.parse(lsGet(ck) || 'null'); if (o && o.e > Date.now()) hit = o.v; } catch (e) { }
+      if (hit) return;                                   // answered within the last hours
+      if (lsGet(lsKey('p:LIST_URL')) !== CFG.LICENCE_URL) return;   // a newly installed list is asked in the normal way
+      licBusy = true; licAt = Date.now();
+      var email = L.email;
+      fetch(CFG.LICENCE_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'login', udise: udise, token: L.token }) })
+        .then(function (r) { return r.json(); }).then(function (r) {
+          licBusy = false;
+          if (email !== L.email) return;
+          if (r && r.ok && (!r.udise || r.udise === udise)) {
+            lsSet(ck, JSON.stringify({ v: 'ok', e: Date.now() + 6 * 3600000 })); lsSet(lsKey('p:LIC_OK_AT'), String(Date.now()));
+          } else if (r && (r.ok || r.reason === 'blocked' || r.reason === 'unknown')) {
+            // stopped, moved to another school, or not in the list: the next step asks the list properly and shows what it says
+            lsSet(lsKey('p:LIC_OK_AT'), '0');
+            if ((r.ok || r.reason === 'blocked') && typeof window.SMS_onLost === 'function') window.SMS_onLost();
+          }
+        }, function () { licBusy = false; });
+    } catch (e) { licBusy = false; }
+  }
+
+  // after the answer is on the screen: read again the files that are a little old, together, without the "please wait"
+  function refreshLater() {
+    var now = Date.now();
+    var ids = Object.keys(L.files).filter(function (id) { return now - L.files[id].loadedAt > STALE_MS; });
+    if (!ids.length) return;
+    var keepErr = L.callErr, keepNo = L.noAccess; L.callErr = {};
+    var was = {}; ids.forEach(function (id) { was[id] = JSON.stringify(L.files[id].sheets.map(function (s) { return [s.name, s.data]; })); });
+    return Promise.all(ids.map(function (id) { return loadFile(id).catch(function () { }); })).then(function () {
+      var lost = ids.some(function (id) { return !L.files[id]; });
+      var changed = ids.some(function (id) { return L.files[id] && JSON.stringify(L.files[id].sheets.map(function (s) { return [s.name, s.data]; })) !== was[id]; });
+      L.callErr = keepErr; L.noAccess = keepNo;
+      if (lost) { dropCopy(); if (typeof window.SMS_onLost === 'function') { try { window.SMS_onLost(); } catch (e) { } } return; }
+      if (changed && typeof window.SMS_onFresh === 'function') { try { window.SMS_onFresh(); } catch (e) { } }
+    });
+  }
+  function runNow(fn, args) { return useCopy().then(function () { return runNow2(fn, args); }); }
+  function runNow2(fn, args) {
     L.resolved = {}; L.callErr = {}; L.fresh = {};
-    // files not read for a while are read again so the screen shows other people's changes
-    var stale = Object.keys(L.files).filter(function (id) { return Date.now() - L.files[id].loadedAt > STALE_MS; });
-    var pre = stale.reduce(function (p, id) { return p.then(function () { return loadFile(id).then(function () { L.fresh[id] = true; }); }); }, Promise.resolve());
+    // Files not read for a while are read again so the screen shows other people's changes.
+    //   a little old (45 s – 3 min): answer at once from memory, read again quietly afterwards (see refreshLater)
+    //   older: read first, all such files together
+    // A change is never made on old data: the files it touches are always read fresh first (below).
+    var now = Date.now();
+    var old = Object.keys(L.files).filter(function (id) { return now - L.files[id].loadedAt > HARD_MS; });
+    var pre = Promise.all(old.map(function (id) { return loadFile(id).then(function () { L.fresh[id] = true; }); }));
     var steps = 0;
     function attempt() {
       if (++steps > 40) return Promise.reject(new Error('This took too many steps. Reload the page and try again.'));
@@ -572,6 +732,23 @@ window.SMS_SHA256 = sha256Bytes;
           .setTitle(title || 'Select the school file "SMS Data" and press Select')
           .setCallback(function (d) {
             if (d.action === google.picker.Action.PICKED) res((d.docs || []).map(function (x) { return x.id; }));
+            else if (d.action === google.picker.Action.CANCEL) rej(new Error('No file was selected.'));
+          }).build();
+        p.setVisible(true);
+      });
+    });
+  }
+  function pickSchool() {
+    var ready = window.gapi ? Promise.resolve() : loadScript('https://apis.google.com/js/api.js');
+    return ensureAuth().then(function () { return ready; }).then(function () { return new Promise(function (res) { gapi.load('picker', res); }); }).then(function () {
+      return new Promise(function (res, rej) {
+        var view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST);
+        if (view.setQuery) view.setQuery('SMS Data');
+        if (view.setOwnedByMe) view.setOwnedByMe(false);
+        var p = new google.picker.PickerBuilder().addView(view).setOAuthToken(L.token).setDeveloperKey(CFG.API_KEY).setAppId(CFG.APP_ID)
+          .setTitle('Select the file "SMS Data – your school" and press Select')
+          .setCallback(function (d) {
+            if (d.action === google.picker.Action.PICKED) res(((d.docs || [])[0] || {}).id || '');
             else if (d.action === google.picker.Action.CANCEL) rej(new Error('No file was selected.'));
           }).build();
         p.setVisible(true);
@@ -656,8 +833,8 @@ window.SMS_SHA256 = sha256Bytes;
     return new Promise(function (resolve, reject) {
       var d = document.createElement('div');
       d.id = 'smsSignIn';
-      d.innerHTML = '<div class="smsLand"><div class="smsSiCard"><div class="smsSiLogo" aria-hidden="true">📄</div><h2>One more step</h2>' +
-        '<p>Google asks you to allow this app to open the school’s data file once. Tap the button, choose <b>SMS Data</b> and press <b>Select</b>.</p>' +
+      d.innerHTML = '<div class="smsLand"><div class="smsSiCard"><div class="smsSiLogo" aria-hidden="true">' + (window.SMS_IC ? SMS_IC.file : '📄') + '</div><h2>One more step</h2>' +
+        '<p>Google asks you to allow this app to open the school’s file once. Tap the button, choose the file shown (<b>SMS Data</b>, or <b>SMS Private</b> for the Head Master’s private details) and press <b>Select</b>.</p>' +
         '<button type="button" id="smsSiBtn">Allow access to the school file</button><p class="smsSiErr" id="smsSiErr" role="alert"></p>' +
         '<p class="smsSiNote"><a href="#" id="smsSiNo">Not now</a></p></div></div>';
       document.body.appendChild(d);
@@ -690,7 +867,7 @@ window.SMS_SHA256 = sha256Bytes;
         return accessScreen(id).then(function () { callApi.picking = false; L.noAccess = null; return callApi(action, payload); },
           function () { callApi.picking = false; return r; });
       }
-      if (action === 'boot' && r && r.ok && r.data && r.data.state === 'ok' && r.data.me && r.data.me.isHM) setTimeout(weeklyIfDue, 4000);
+      if (action === 'boot' && r && r.ok && r.data && r.data.state === 'ok' && r.data.me && r.data.me.isHM) { setTimeout(weeklyIfDue, 4000); hmSignInNote(r.data); }
       return r;
     });
   }
@@ -714,8 +891,10 @@ window.SMS_SHA256 = sha256Bytes;
     }, function (e) { if (w) w.close(); if (typeof window.toast === 'function') window.toast(e.message, true); });
   };
 
-  window.SMSG = { L: L, run: run, signedIn: signedIn, readLink: readLink, readFileLink: readFileLink,
-    signOut: function () { L.token = ''; L.exp = 0; L.files = {}; try { sessionStorage.removeItem('sms4tok'); } catch (e) { } },
+  window.SMSG = { L: L, run: run, signedIn: signedIn, role: getRole, setRole: setRole, readLink: readLink, readFileLink: readFileLink, pickSchool: pickSchool,
+    // the page says whether this Gmail is inside a school; nothing is kept for one that is not (removed from the staff list, stopped school)
+    keepCopy: function (on) { L.copyOff = !on; if (!on) dropCopy(); },
+    signOut: function () { dropCopy(); L.token = ''; L.exp = 0; L.files = {}; L.copied = ''; try { sessionStorage.removeItem('sms4tok'); } catch (e) { } },
     // a different Google account: forget this one so Google shows the account list
     switchAccount: function () {
       var t = L.token;
@@ -733,6 +912,10 @@ window.SMS_SHA256 = sha256Bytes;
     '' +
     '.smsSiCard h2{margin:6px 0 8px;font-size:22px}.smsSiLogo{font-size:44px}.smsSiCard p{margin:0 0 16px;color:#5d6875}' +
     '#smsSiBtn{font:inherit;font-weight:700;display:inline-flex;align-items:center;gap:10px;border:1px solid #dadce0;border-radius:999px;padding:12px 24px;background:#fff;color:#1f1f1f;cursor:pointer;min-height:50px;box-shadow:0 2px 6px rgba(0,0,0,.12)}#smsSiBtn:hover{background:#f6f9fe}#smsSiBtn:disabled{opacity:.6}' +
+    '.smsSiAsk{font-weight:600;color:#18202a!important;margin:18px 0 12px!important}.smsSiWho{display:grid;gap:10px;max-width:420px;margin:0 auto}' +
+    '.smsSiOpt{font:inherit;display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:1px solid #d2d2d7;border-radius:14px;padding:14px 16px;min-height:68px;background:#fff;color:#18202a;cursor:pointer}' +
+    '.smsSiOpt:hover{border-color:#8e8e93}.smsSiOpt:disabled{opacity:.55;cursor:default}.smsSiOptIc{flex:none;width:40px;height:40px;border-radius:10px;border:1px solid #e3e3e8;display:grid;place-items:center}' +
+    '.smsSiOptTx{flex:1;min-width:0;display:block}.smsSiOptTx b{display:block;font-weight:600;font-size:17px}.smsSiOptTx small{display:block;font-size:13px;line-height:1.4;color:#5d6875;margin-top:2px}.smsSiOptG{flex:none;display:grid}' +
     '.smsSiErr{color:#b3261e!important;min-height:1em;margin-top:12px!important}.smsSiNote{font-size:13px;margin:0 0 6px!important}' +
     '#smsSaved{position:fixed;left:50%;bottom:18px;transform:translate(-50%,20px);background:#1d7a3e;color:#fff;border-radius:999px;padding:8px 16px;font:600 14px system-ui,sans-serif;opacity:0;transition:.25s;z-index:99999;pointer-events:none}' +
     '#smsSaved.on{opacity:1;transform:translate(-50%,0)}';

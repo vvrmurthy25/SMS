@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="te"><head>
+<html lang="te" data-smst="sa"><head>
 <!--SMS_TOOL_DATA-->
 <script>
 /* School Management System → tools: the marks workbook is made here from the school's own data. */
@@ -242,6 +242,7 @@ a.ssat-home,.ssat-home{background:transparent!important;color:#14532D!important;
 
 #setup .bar,.wrap>.bar,#dutyRows>*,.roles,.rolegrid>*{background:transparent!important;border:0!important;border-bottom:1.5px dotted rgba(110,125,140,.6)!important;border-radius:0!important;box-shadow:none!important}
 </style>
+<link rel="stylesheet" href="sms-tools.css">
 </head>
 <body>
 <div class="wrap">
@@ -828,4 +829,6 @@ $('#g_go').onclick=async()=>{const u=$('#g_url').value.trim();if(!u){err('Please
   });
 })();
 </script>
+<!-- on-screen look of the controls (not the papers); last so it comes after the styles added while loading -->
+<link rel="stylesheet" href="sms-tools.css">
 </body></html>

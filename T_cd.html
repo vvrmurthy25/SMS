@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-smst="dash">
 <head>
 <!--SMS_TOOL_DATA-->
 <script>
@@ -99,6 +99,7 @@ svg text{font-family:var(--body)}
 .lg{display:flex;gap:14px;flex-wrap:wrap;font-size:.82rem;font-weight:700;margin-top:6px;color:var(--muted)}.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
 @media print{.home,.ctl{display:none!important}body{background:#fff}.card,.kpi{box-shadow:none;break-inside:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
+<link rel="stylesheet" href="sms-tools.css">
 </head>
 <body>
 <a class="home" href="index.html">← Smart School AI Tools (Home)</a>
@@ -603,5 +604,7 @@ function TEAL(){return'#0E7490'}
   });
 })();
 </script>
+<!-- on-screen look of the controls (not the papers); last so it comes after the styles added while loading -->
+<link rel="stylesheet" href="sms-tools.css">
 </body>
 </html>

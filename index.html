@@ -2,14 +2,28 @@
 <html>
 <head>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="config.js"></script>
-<script src="sms-core.js"></script>
-<script src="sms-google.js"></script>
 <base target="_top">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f5f7">
 <title>School Management System</title>
 <style>
+/* the opening screen (shown from the first paint until the school is on the screen) */
+#smsBoot{position:fixed;inset:0;z-index:99990;display:grid;place-items:center;background:#f5f5f7;color:#1d1d1f;overflow:hidden;transition:opacity .32s ease,visibility 0s .32s}
+#smsBoot.out{opacity:0;visibility:hidden;pointer-events:none}
+#smsBoot .sbIn{position:relative;z-index:1;text-align:center;padding:24px;max-width:560px;animation:sbIn .5s cubic-bezier(.25,.1,.25,1) both}
+#smsBoot .sbMark{position:relative;width:76px;height:76px;margin:0 auto 34px;border-radius:22px;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#0b1d4d,#1f5fbf 62%,#3b82f6);box-shadow:0 18px 40px -16px rgba(31,95,191,.7),inset 0 1px 0 rgba(255,255,255,.28)}
+#smsBoot .sbMark svg{width:38px;height:38px}
+#smsBoot .sbMark::after{content:"";position:absolute;inset:-18px;border-radius:50%;border:2.5px solid rgba(31,95,191,.13);border-top-color:#1f5fbf;animation:sbSpin .9s linear infinite}
+#smsBoot .sbName{font:600 clamp(22px,4.6vw,30px)/1.15 -apple-system,BlinkMacSystemFont,"Inter Variable","Inter","Segoe UI",Roboto,"Noto Sans Telugu",Arial,sans-serif;letter-spacing:-.026em;text-wrap:balance}
+#smsBoot .sbSub{margin-top:8px;font:400 15px/1.4 -apple-system,BlinkMacSystemFont,"Inter Variable","Inter","Segoe UI",Roboto,Arial,sans-serif;color:#6e6e73}
+#smsBoot .sbBar{width:168px;height:3px;margin:26px auto 0;border-radius:3px;background:rgba(0,0,0,.08);overflow:hidden}
+#smsBoot .sbBar i{display:block;width:100%;height:100%;border-radius:3px;background:linear-gradient(90deg,#1f5fbf,#3b82f6);transform-origin:left;animation:sbRun 1.25s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes sbSpin{to{transform:rotate(360deg)}}
+@keyframes sbRun{0%{transform:translateX(-100%) scaleX(.35)}55%{transform:translateX(20%) scaleX(.6)}100%{transform:translateX(100%) scaleX(.35)}}
+@keyframes sbIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#smsBoot .sbMark::after{animation-duration:2.4s}#smsBoot .sbBar i{animation:none;transform:scaleX(.5)}#smsBoot .sbIn{animation:none}}
+@media print{#smsBoot{display:none}}
 :root{
   --bg:#f3f5f8; --card:#fff; --ink:#18202a; --mute:#5d6875; --line:#dde3ea;
   --pri:#1f5fbf; --pri-ink:#fff; --ok:#1d7a3e; --warn:#a15c00; --bad:#b3261e; --soft:#eaf1fb;
@@ -157,6 +171,56 @@ code{background:#f1f3f6;padding:1px 5px;border-radius:4px;word-break:break-all}
 .imgwrap .bx.on{outline:2px solid #b3261e}
 .slip{border:1px solid #333;padding:8mm;margin-bottom:6mm;font-family:Arial,sans-serif;font-size:13px}
 .slip table td{border:0;padding:2px 6px}
+.dd{display:flex;align-items:stretch;gap:4px;width:100%}
+.dd .ddT{flex:1;min-width:0}
+.dd .ddT.bad{border-color:#b3261e;background:#fff4f4}
+.dd .ddB{position:relative;flex:0 0 40px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line,#cfd6e0);border-radius:6px;background:#f3f5f8;cursor:pointer;font-size:17px;overflow:hidden}
+.dd .ddB input[type=date]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0;padding:0;border:0}
+.mdPage{padding:0;display:flex;flex-direction:column}
+.mdPage .mdCell{height:148mm;box-sizing:border-box;padding:12mm 16mm 8mm;border-bottom:1px dashed #bbb;overflow:hidden}
+.mdPage .mdCell:last-child{border-bottom:0}
+.mdPage.land{width:297mm;height:209mm;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:4mm;padding:5mm}
+.mdPage.land .mdCell{height:auto;padding:0;border:0}
+.mdPage.p2 .mdCell{padding:6mm 8mm}
+.mdPage.p2 .mdPtm{font-size:14.5px;padding:5mm 8mm}
+.mdl{font-family:Montserrat,Poppins,"Segoe UI",Arial,sans-serif;color:#000;height:100%;box-sizing:border-box}
+.mdC{text-align:center}.mdU{text-decoration:underline;text-underline-offset:3px}
+.mdSt{font-size:15px;line-height:1.65;display:flex;flex-direction:column}
+.mdP{text-align:justify;text-indent:40mm;margin:9mm 0 0}
+.mdSig{display:flex;justify-content:space-between;align-items:flex-end;margin-top:auto;padding-top:8mm}
+.mdRow{display:flex;justify-content:space-between;align-items:baseline}
+.mdSign{border-top:1px solid #000;padding-top:1.5mm;min-width:62mm;text-align:center;margin-top:16mm}
+.tel{font-family:"Noto Sans Telugu","Nirmala UI",Gautami,Mandali,"Noto Serif Telugu",sans-serif}
+.mdPtSch{color:#14213d;font-weight:800;font-size:1.3em;line-height:1.25;margin-bottom:.6mm}
+.mdPtX{text-indent:0;color:#14213d}
+.mdPtT{color:#c62828;font-weight:800;font-size:1.9em;letter-spacing:.5px}
+.mdPtS{color:#14213d;font-weight:800;font-size:1.25em}
+.mdPtS2{color:#8b1d1d;font-weight:700}
+.mdPtSig{color:#8b1d1d;font-weight:700}
+.mdPtm.reg{border-color:#1f3a68;background:#f7f9fc}
+.mdPtm.reg .mdPtT{color:#1f3a68;font-size:1.6em}
+.mdPtm.reg .mdRib{color:#1f3a68}
+.mdPtm.reg .mdHl{background:#e6edf8;border-color:#8aa4cc;color:#1f3a68}
+.mdPtm.reg .mdPtSig{color:#1f3a68}
+.mdPtm.tel{font-size:11px;line-height:1.55}
+.mdPage.land .mdPtm.tel{font-size:10.4px;line-height:1.5}
+.mdBlank{display:inline-block;border-bottom:1px solid #000;height:1em;vertical-align:baseline}
+.mdTc{font-size:14px;display:flex;flex-direction:column}
+.mdRows{border-collapse:collapse;width:100%}
+.mdRows td{border:0;padding:2.2mm 1mm;vertical-align:top}
+.mdRows td.mdN{width:6mm}.mdRows td.mdK{width:4mm;text-align:center}
+.mdRows td:nth-child(2){width:52%}
+.mdCert1{white-space:nowrap;margin-right:3mm}
+.mdBox{display:inline-block;width:3.6mm;height:3.6mm;border:1px solid #000;margin-right:1mm;vertical-align:-0.5mm;text-align:center;line-height:3.6mm;font-size:11px}
+.mdPtm{font-size:11.5px;line-height:1.45;border:2.2mm double #b8860b;border-radius:3mm;background:#fffaf0;padding:3mm 5mm}
+.mdPtmIn{height:100%;display:flex;flex-direction:column}
+.mdRib{margin:2mm auto 0;color:#1b5e20;font-weight:700;padding:.4mm 0;text-align:center;font-size:1.15em}
+.mdLn{margin-top:2mm}
+.mdDot{display:inline-block;min-width:70mm;border-bottom:1px dotted #000;padding:0 2mm}
+.mdHl{white-space:nowrap;background:#fdecc8;border:1px solid #e0a84a;border-radius:1.5mm;padding:0 2mm;font-weight:700;color:#7a2a00}
+.mdPp{margin:2mm 0 0;text-indent:8mm;text-align:justify}
+.mdFt{display:flex;justify-content:space-between;align-items:flex-end;margin-top:auto}
+.mdT td{padding:2px 4px}.mdT input{padding:4px 6px;font-size:13px}
 @media print{
   body>*:not(#printArea){display:none!important}
   #printArea{display:block!important}
@@ -164,15 +228,48 @@ code{background:#f1f3f6;padding:1px 5px;border-radius:4px;word-break:break-all}
   body{background:#fff}
 }
 </style>
+<link rel="stylesheet" href="sms-theme.css">
 </head>
 <body class="pre">
+<div id="smsBoot" role="status" aria-live="polite"><div class="sbIn">
+  <div class="sbMark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5 12 5l9.5 4.5L12 14 2.5 9.5Z"/><path d="M6.5 11.6V16c0 1.2 2.5 2.6 5.5 2.6s5.5-1.4 5.5-2.6v-4.4"/><path d="M21.5 9.5v5"/></svg></div>
+  <div class="sbName" id="sbName">School Management System</div>
+  <div class="sbSub" id="sbSub">Opening…</div>
+  <div class="sbBar" aria-hidden="true"><i></i></div>
+</div></div>
+<script>
+// The opening screen names a school only when this browser already knows which Gmail is signed in and that Gmail has opened that school before.
+// Anyone else (a new person, a different Gmail) sees only "School Management System" until they have entered their own school's details.
+window.SMS_bootName = function (email) { try {
+  var o = JSON.parse(localStorage.getItem('smsLastSchool') || 'null'), n = document.getElementById('sbName'), s = document.getElementById('sbSub');
+  if (!n || !s) return;
+  if (o && o.n && email && o.e === email) { n.textContent = o.n; s.textContent = 'Opening your school…'; }
+  else { n.textContent = 'School Management System'; s.textContent = 'Opening…'; }
+} catch (x) {} };
+try { SMS_bootName((JSON.parse(sessionStorage.getItem('sms4tok') || 'null') || {}).e || ''); } catch (x) {}
+</script>
+<!-- What the site is and why it asks for Google sign-in. Written in the page itself (not added by script) so that people,
+     and Google's checks of the home page, can read it without signing in. The sign-in page shows it under the button. -->
+<div id="smsAbout" hidden>
+  <h2>What this site does</h2>
+  <p>School Management System keeps a school's records in one place for the Head Master and teachers: admissions and student records, staff, exams, marks and results, attendance, timetable, leave, payroll, certificates and letters, messages, fees, library, and report cards.</p>
+  <h2>Why it asks you to sign in with Google</h2>
+  <p>Your Gmail address shows who you are. The records are kept in files that this site creates in the Head Master's own Google Drive, and the site can open only those files, not the rest of your Drive.</p>
+  <p><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
+</div>
+<!-- the site's own code is fetched after the opening screen above is on the screen, so nobody looks at an empty page -->
+<script src="sms-icons.js"></script>
+<script src="config.js"></script>
+<script src="sms-core.js"></script>
+<script src="sms-google.js"></script>
 <header>
   <button id="menuBtn" aria-label="Menu" onclick="toggleNav()">☰</button>
-  <div class="brand"><span class="bLogo" aria-hidden="true">🏫</span><div class="bTx"><div class="t" id="hdrTitle">School Management System</div><div class="st" id="hdrSub"></div></div></div>
+  <div class="brand"><span class="bLogo" aria-hidden="true"><svg class="smsIc" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 9 12 4.5 21.5 9 12 13.5z"/><path d="M6.5 11.2V15c0 1.4 2.5 2.6 5.5 2.6s5.5-1.2 5.5-2.6v-3.8"/><path d="M21.5 9v5"/></svg></span><div class="bTx"><div class="t" id="hdrTitle">School Management System</div><div class="st" id="hdrSub"></div></div></div>
   <div class="u" id="hdrUser"></div>
 </header>
 <div id="layout">
   <nav id="nav" aria-label="Modules"></nav>
+  <div id="navScrim" onclick="toggleNav()" aria-hidden="true"></div>
   <div id="content"><div id="win"><div id="modHead"></div><main id="main"><div class="card">Loading…</div></main></div></div>
 </div>
 <div id="busy"><div>Please wait…</div></div>
@@ -201,14 +298,86 @@ function call(action, payload){
     }).withFailureHandler(function(err){ busy(false); reject(err); }).api(action, payload || {});
   });
 }
-function fail(err){ toast(err && err.message ? err.message : String(err), true); }
-function main(html){ $('main').innerHTML = html; window.scrollTo(0, 0); }
+function bootDone(){ var b = $('smsBoot'); if (!b || b.classList.contains('out')) return; b.classList.add('out'); setTimeout(function(){ if (b.parentNode) b.parentNode.removeChild(b); }, 400); }
+function fail(err){ bootDone(); toast(err && err.message ? err.message : String(err), true); }
+function main(html){ $('main').innerHTML = html; S.touched = false; window.scrollTo(0, 0); if (S.bootHide){ S.bootHide = false; bootDone(); } }
+// has the person done anything on this screen since it was drawn? (a screen nobody has touched may be redrawn when newer data arrives)
+['pointerdown', 'keydown', 'wheel', 'touchstart', 'input', 'change'].forEach(function(t){ document.addEventListener(t, function(ev){ var c = $('content'); if (c && ev.target && c.contains(ev.target)) S.touched = true; }, { passive: true, capture: true }); });
 function openModal(html){ $('modalBox').innerHTML = html; $('modal').style.display = 'flex'; }
 function closeModal(){ $('modal').style.display = 'none'; $('modalBox').innerHTML = ''; }
 function toggleNav(){ $('nav').classList.toggle('open'); }
 function val(id){ var x = $(id); return x ? x.value.trim() : ''; }
 function opt(v, label, sel){ return '<option value="' + e(v) + '"' + (String(v) === String(sel) ? ' selected' : '') + '>' + e(label === undefined ? v : label) + '</option>'; }
 function ymdLocal(d){ return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+/* ---- dates: always shown and typed as DD-MM-YYYY (the files keep YYYY-MM-DD so sorting works) ---- */
+var ISO_DATE_RE = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
+function isoToDmy(v){ return String(v === undefined || v === null ? '' : v).replace(ISO_DATE_RE, function(m, y, mo, d){ return d + '-' + mo + '-' + y; }); }
+function dmyToIso(v){
+  var t = String(v || '').trim(), m;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) m = [0, t.slice(8, 10), t.slice(5, 7), t.slice(0, 4)];
+  else m = t.match(/^(\d{1,2})[-\/. ](\d{1,2})[-\/. ](\d{2}|\d{4})$/) || (/^\d{8}$/.test(t) ? [0, t.slice(0, 2), t.slice(2, 4), t.slice(4)] : null);
+  if (!m) return null;
+  var y = String(m[3]);
+  if (y.length === 2){ var now = new Date().getFullYear() % 100; y = (Number(y) > now + 1 ? '19' : '20') + y; }
+  var d = ('0' + m[1]).slice(-2), mo = ('0' + m[2]).slice(-2), iso = y + '-' + mo + '-' + d;
+  var dt = new Date(iso + 'T12:00:00');
+  return isNaN(dt) || dt.getDate() !== Number(d) || dt.getMonth() + 1 !== Number(mo) ? null : iso;
+}
+function fixDates(root){
+  if (!root) return;
+  if (root.nodeType === 3){ if (ISO_DATE_RE.test(root.nodeValue)){ ISO_DATE_RE.lastIndex = 0; var p = root.parentNode; if (!p || !/^(SCRIPT|STYLE|TEXTAREA)$/.test(p.nodeName)) root.nodeValue = isoToDmy(root.nodeValue); } ISO_DATE_RE.lastIndex = 0; return; }
+  if (root.nodeType !== 1 || /^(SCRIPT|STYLE|TEXTAREA)$/.test(root.nodeName)) return;
+  var w = document.createTreeWalker(root, 4, null), n, list = [];
+  while ((n = w.nextNode())) list.push(n);
+  list.forEach(fixDates);
+  if (root.matches && root.matches('input[type=date]')) dateBox(root);
+  if (root.querySelectorAll) Array.prototype.forEach.call(root.querySelectorAll('input[type=date]'), dateBox);
+}
+var INPUT_VALUE = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+function dateBox(inp){
+  if (inp._dd) return; inp._dd = true;
+  var t = document.createElement('input'), b = document.createElement('span'), w = document.createElement('span');
+  t.className = 'ddT'; t.placeholder = 'DD-MM-YYYY'; t.maxLength = 10; t.setAttribute('inputmode', 'numeric'); t.autocomplete = 'off';
+  if (inp.id) t.setAttribute('data-for', inp.id);
+  w.className = 'dd'; b.className = 'ddB'; b.textContent = '📅'; b.title = 'Pick from calendar';
+  inp.parentNode.insertBefore(w, inp); w.appendChild(t); w.appendChild(b); b.appendChild(inp);
+  var raw = inp.getAttribute('value') || '';
+  if (!INPUT_VALUE.get.call(inp) && raw && dmyToIso(raw)) INPUT_VALUE.set.call(inp, dmyToIso(raw));
+  var show = function(){ t.value = isoToDmy(INPUT_VALUE.get.call(inp)); t.classList.remove('bad'); };
+  var busyFire = false;
+  var put = function(iso){ INPUT_VALUE.set.call(inp, iso || ''); busyFire = true; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); busyFire = false; };
+  Object.defineProperty(inp, 'value', { configurable: true, get: function(){ return INPUT_VALUE.get.call(inp); }, set: function(v){ var iso = dmyToIso(v); INPUT_VALUE.set.call(inp, iso || (v ? v : '')); show(); } });
+  show();
+  if (inp.readOnly || inp.disabled){ t.readOnly = true; b.style.display = 'none'; }
+  t.addEventListener('input', function(ev){
+    if (ev.inputType && ev.inputType.indexOf('insert') === 0 && /^[\d-]*$/.test(t.value)){
+      var dg = t.value.replace(/\D/g, '').slice(0, 8);
+      t.value = dg.length > 4 ? dg.slice(0, 2) + '-' + dg.slice(2, 4) + '-' + dg.slice(4) : (dg.length > 2 ? dg.slice(0, 2) + '-' + dg.slice(2) : dg);
+    }
+    var iso = dmyToIso(t.value);
+    if (iso && t.value.length >= 8){ t.classList.remove('bad'); if (iso !== INPUT_VALUE.get.call(inp)) put(iso); }
+  });
+  t.addEventListener('change', function(){
+    if (!t.value.trim()){ t.classList.remove('bad'); put(''); return; }
+    var iso = dmyToIso(t.value);
+    if (!iso){ t.classList.add('bad'); t.title = 'Write the date as DD-MM-YYYY, e.g. 13-12-2026'; put(''); return; }
+    t.value = isoToDmy(iso); t.classList.remove('bad'); if (iso !== INPUT_VALUE.get.call(inp)) put(iso);
+  });
+  inp.addEventListener('input', function(){ if (!busyFire) show(); });
+  inp.addEventListener('change', function(){ if (!busyFire) show(); });
+  inp.addEventListener('click', function(){ try { if (inp.showPicker) inp.showPicker(); } catch (x) {} });
+}
+function watchDates(){
+  if (watchDates.on || !window.MutationObserver) return; watchDates.on = true;
+  fixDates(document.body);
+  new MutationObserver(function(ms){
+    ms.forEach(function(m){
+      if (m.type === 'characterData') fixDates(m.target);
+      else Array.prototype.forEach.call(m.addedNodes, fixDates);
+    });
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchDates); else watchDates();
 var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function monLabel(m){ return MONTHS[Number(m.slice(5, 7)) - 1] + ' ' + m.slice(2, 4); }
 function secs(list){ return list.map(function(x){ return x.cls + '-' + x.sec; }); }
@@ -217,54 +386,131 @@ function secs(list){ return list.map(function(x){ return x.cls + '-' + x.sec; })
  * Start / login
  * ===================================================================== */
 function start(){
-  call('boot').then(function(b){ S.boot = b; if (b.state === 'ok') afterLogin(); else showState(b); }).catch(fail);
+  call('boot').then(function(b){ S.boot = b; if (b.state === 'ok'){ afterLogin(); if (b.syncDue) laterSync(0); } else showState(b); })
+    .catch(function(err){ if (document.body.className.indexOf('in') === 0) return fail(err); showState({ state: 'problem', message: String((err && err.message) || err).replace('Your last change was not saved; check', 'Check') }); });   // never an empty page: say what happened, with a way to try again
 }
 function showState(b){
+  bootDone();
+  try { if (b.state !== 'problem' && b.state !== 'new' && window.SMSG && SMSG.keepCopy) SMSG.keepCopy(false); } catch (x) {}
   document.body.className = 'pre';
   $('nav').innerHTML = ''; $('modHead').innerHTML = '';
   $('hdrTitle').textContent = 'School Management System';
   $('hdrSub').textContent = '';
   $('hdrUser').textContent = '';
-  if (b.state === 'new') return welcome(b.email);
-  var msg = { noaccess: 'This Gmail cannot open the school\'s data any more.', notstaff: 'This Gmail is not the Head Master of this school.', stopped: 'This school\'s permission is stopped or cannot be checked.' }[b.state] || 'Problem';
-  main('<div class="welcome"><div class="card wl"><div class="wlIc" aria-hidden="true">⚠️</div><h1>' + e(msg) + '</h1><p class="mute">' + e(b.message || '') + '</p>' +
-    '<div class="btns" style="justify-content:center"><button class="btn" onclick="start()">Try again</button><button class="btn g" onclick="signOut()">Sign in again</button></div></div></div>');
+  if (b.state === 'new') return welcome(b.email, b);
+  var msg = { noaccess: 'This Gmail cannot open the school\'s data any more.', notstaff: 'This Gmail is not in this school’s staff list.', stopped: 'This school\'s permission is stopped or cannot be checked.', problem: 'The school could not be opened just now.' }[b.state] || 'Problem';
+  main('<div class="welcome"><div class="card wl"><div class="wlIc note" aria-hidden="true">' + SMS_IC.warn + '</div><h1>' + e(msg) + '</h1><p class="mute">' + e(b.message || '') + '</p>' +
+    '<div class="btns" style="justify-content:center"><button class="btn" onclick="start()">Try again</button><button class="btn g" onclick="signOut()">Sign in again</button></div>' +
+    (b.state === 'noaccess' && b.hm ? '<p class="mute small" style="margin-top:18px">Head Master: press Try again and select the school file when Google asks. Only if the file was deleted from Google Drive: <a href="#" onclick="welcome(S.boot.email,{hmNoFile:{udise:S.boot.udise||\'\',school:\'\'}});return false">set up the school again</a> (a new, empty file).</p>' : '') + '</div></div>');
 }
-// Head Master login: after Google sign-in, the HM types the school UDISE and the secret key
-function welcome(email){
-  var last = ''; try { last = localStorage.getItem('smsUdise:' + email) || ''; } catch (x) {}
-  main('<div class="welcome"><div class="card wl"><div class="wlIc" aria-hidden="true">🏫</div><h1>Head Master Login</h1>' +
-    '<p class="mute who">Signed in as <b>' + e(email || '') + '</b>' + (window.SMSG ? ' · <a href="#" id="wSwitch" onclick="switchGmail();return false">Use a different Gmail</a>' : '') + '</p>' +
-    '<div class="wlForm"><label>School UDISE code<input id="wU" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="11 digits" value="' + e(last) + '" onkeydown="if(event.key===\'Enter\'){$(\'wK\').focus()}"></label>' +
-    '<label>Secret key<input id="wK" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" onkeydown="if(event.key===\'Enter\')hmStart()"></label>' +
+// After Google sign-in: a Gmail the sign-in list knows (Head Master or teacher) goes straight in; this page is not shown.
+// This page is only for: a Head Master's first time (the school's details, once), a Gmail in several schools, or a problem.
+// There is no UDISE code + secret key: everyone signs in with Gmail only.
+var WL_NOTE = '<p class="mute small" style="margin-top:16px">The school’s data stays in the Head Master’s own Google Drive. Each sign-in (Gmail, school, date and time; for a Head Master also the mobile number) is recorded by the site administrator.</p>';
+function wlWho(email){ return '<p class="mute who">Signed in as <b>' + e(email || '') + '</b>' + (window.SMSG ? ' · <a href="#" id="wSwitch" onclick="switchGmail();return false">Use a different Gmail</a>' : '') + '</p>'; }
+function welcome(email, b){
+  b = b || {};
+  if (b.reason === 'network' || b.reason === 'error'){
+    main('<div class="welcome"><div class="card wl"><div class="wlIc note" aria-hidden="true">' + SMS_IC.warn + '</div><h1>Could not sign in</h1>' + wlWho(email) + '<p class="mute">' + e(b.message || '') + '</p><div class="btns" style="justify-content:center"><button class="btn" onclick="start()">Try again</button></div>' + WL_NOTE + '</div></div>');
+    return;
+  }
+  if (b.choose && b.choose.length){
+    main('<div class="welcome"><div class="card wl"><div class="wlIc" aria-hidden="true">' + SMS_IC.mark + '</div><h1>Choose your school</h1>' + wlWho(email) +
+      '<div class="wlForm">' + b.choose.map(function(x){ return '<button class="btn" style="width:100%;margin:4px 0" onclick="schoolChoose(\'' + e(x.udise) + '\')">' + e(x.school || x.udise) + ' <span class="small">(UDISE ' + e(x.udise) + ')</span></button>'; }).join('') +
+      '<div id="wErr" class="msg err" role="alert"></div></div>' + WL_NOTE + '</div></div>');
+    return;
+  }
+  var nf = b.hmNoFile || null;
+  // signed in from the "Teacher" card with a Gmail that no school knows yet: not the set-up form, which is for Head Masters
+  if (!nf && !b.asHM && window.SMSG && SMSG.role && SMSG.role() === 'staff'){
+    main('<div class="welcome"><div class="card wl"><div class="wlIc note" aria-hidden="true">' + SMS_IC.warn + '</div><h1>Ask your Head Master to add this Gmail</h1>' + wlWho(email) +
+      '<p class="mute">This Gmail is not in any school’s staff list yet. Ask your Head Master to write it under <b>School &amp; Staff → Staff</b> and then open the Dashboard once. After that, sign in here again.</p>' +
+      '<p class="mute small">Check the spelling of the Gmail with your Head Master: it must be exactly the one shown above.</p>' +
+      '<div class="btns" style="justify-content:center"><button class="btn" onclick="start()">Try again</button><button class="btn g" onclick="switchGmail()">Use a different Gmail</button></div>' +
+      '<p class="mute small" style="margin-top:18px">Are you the Head Master? <a href="#" onclick="SMSG.setRole(\'hm\');welcome(\'' + e(email || '').replace(/[\\\']/g, '') + '\',{asHM:1});return false">Set up your school</a></p>' +
+      WL_NOTE + '</div></div>');
+    return;
+  }
+  // first time: the Head Master types the school's details once
+  main('<div class="welcome wide"><div class="card wl"><div class="wlIc" aria-hidden="true">' + SMS_IC.mark + '</div><h1>Set up your school</h1>' + wlWho(email) +
+    '<p class="mute" style="margin:6px 0 18px">' + (nf ? 'This Gmail is the Head Master of <b>' + e(nf.school || 'your school') + '</b>, but the school’s data file was not found in this Gmail’s Google Drive. Filling this in makes a new, empty file.'
+      : 'For the Head Master, <b>the first time only</b>. After this, this Gmail opens the school directly, with nothing to type.') + '</p>' +
+    '<div class="wlForm full">' +
+    '<label>UDISE number<input id="wU" inputmode="numeric" autocomplete="off" placeholder="11 digits" value="' + e(nf ? nf.udise : '') + '" oninput="this.value=this.value.replace(/\\D/g,\'\').slice(0,11)"><span class="wlHint">Digits only. No spaces or other characters.</span></label>' +
+    '<label>School name<input id="wN" maxlength="100" autocomplete="organization" placeholder="Name of your school" value="' + e(nf ? String(nf.school || '').replace(/[^\p{L}\p{M}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim() : '') + '"><span class="wlHint">Letters, numbers and spaces only. No dots or special characters.</span></label>' +
+    '<label>Address<input id="wA" maxlength="200" autocomplete="street-address" placeholder="Village, Mandal, District"></label>' +
+    '<div class="wlTwo"><label>Head Master name<input id="wH" maxlength="60" autocomplete="name" placeholder="Full name"></label>' +
+    '<label>Head Master phone<input id="wP" inputmode="numeric" autocomplete="tel-national" placeholder="10-digit mobile" oninput="this.value=this.value.replace(/\\D/g,\'\').slice(0,10)" onkeydown="if(event.key===\'Enter\')schoolSetup()"></label></div>' +
     '<div id="wErr" class="msg err" role="alert"></div>' +
-    '<button class="btn" id="wGo" onclick="hmStart()">Enter</button></div>' +
-    '<p class="mute small" style="margin-top:16px">🔒 The school’s data stays in the Head Master’s own Google Drive.</p></div></div>');
-  try { $(last ? 'wK' : 'wU').focus(); } catch (x) {}
+    '<button class="btn" id="wGo" onclick="schoolSetup()">Create my school</button></div>' +
+    WL_NOTE + '</div></div>');
+  try { $(nf ? 'wA' : 'wU').focus(); } catch (x) {}
 }
 function loginErr(msg){
-  var email = (S.boot && S.boot.email) || '';
-  if (/did not match/i.test(msg)) msg = 'UDISE, secret key or Gmail did not match. Check the UDISE code and the key. The Gmail you signed in with (' + email + ') must be the Head Master Gmail written for this school in the licence list.';
-  else if (/sign-in could not be confirmed/i.test(msg)) msg = 'The licence server could not confirm your Google sign-in. The administrator must update the licence server to the latest code and deploy a new version.';
-  var b = $('wErr'); if (b) b.textContent = msg; else toast(msg, true);
+  if (/could not be confirmed/i.test(msg)) msg = 'Your Google sign-in could not be confirmed. Tap "Use a different Gmail" and sign in again.';
+  var b = $('wErr'); if (b){ b.textContent = msg; try { b.scrollIntoView({ block: 'nearest' }); } catch (x) {} } else toast(msg, true);
 }
-function hmStart(createNew){
-  var u = val('wU').replace(/\D/g, ''), k = val('wK');
-  if (!/^\d{11}$/.test(u)){ loginErr('Type the 11-digit UDISE code of your school.'); try { $('wU').focus(); } catch (x) {} return; }
-  if (!k){ loginErr('Type the secret key.'); try { $('wK').focus(); } catch (x) {} return; }
+// other people's changes arrived while this screen was open: the dashboard is redrawn; other screens show them when opened next
+window.SMS_onFresh = function(){
+  try {
+    if (!S.boot || S.boot.state !== 'ok') return;
+    // the person's role or the school's switches may have changed too (the first screen may have come from the copy kept in this browser)
+    SMS_RUN().withSuccessHandler(function(r){
+      if (!r || !r.ok || !r.data) return;
+      var b = r.data;
+      if (b.state !== 'ok'){ S.boot = b; showState(b); return; }
+      var same = JSON.stringify([b.me, b.sw, b.school]) === JSON.stringify([S.boot.me, S.boot.sw, S.boot.school]);
+      S.boot = b;
+      if (!same){ buildShell(); markNav(S.screen === 'home' ? 'home' : (SCR_MOD[S.screen] || 'home')); }
+      if ($('modal').style.display === 'flex' || busyN) return;
+      if (S.screen === 'home') screenHome();
+      else if (!S.touched && window.scrollY < 8 && SCREENS[S.screen]) go(S.screen);
+    }).withFailureHandler(function(){}).api('boot');
+  } catch (x) {}
+};
+// access was taken away, or the owner stopped the school, while the page was open
+window.SMS_onLost = function(){ try { closeModal(); } catch (x) {} start(); };
+// once a day the Head Master's page sends the teachers' Gmails to the sign-in list: quietly, a few seconds after the dashboard is up
+function laterSync(tries){
+  setTimeout(function(){
+    try {
+      if (!S.boot || S.boot.state !== 'ok' || !S.boot.syncDue || !window.SMSG) return;
+      if (busyN || $('modal').style.display === 'flex'){ if ((tries || 0) < 20) laterSync((tries || 0) + 1); return; }
+      S.boot.syncDue = false;
+      SMSG.run('api', ['staffSyncNow', {}]).catch(function(){});
+    } catch (x) {}
+  }, 6000);
+}
+function entered(){ window.SMS_SPLASH_NOW = true; S.screen = 'home'; start(); }
+// the same rules are checked again when saving (in sms-core.js)
+function schoolSetup(){
+  var p = { udise: val('wU'), schoolName: val('wN').replace(/\s+/g, ' '), address: val('wA').replace(/\s+/g, ' '), hmName: val('wH').replace(/\s+/g, ' '), hmPhone: val('wP') };
+  var bad = function(id, msg){ loginErr(msg); try { $(id).focus(); } catch (x) {} };
   if ($('wErr')) $('wErr').textContent = '';
-  call('hmStart', { udise: u, key: k, createNew: !!createNew }).then(function(r){
-    if (r.needConfirm){ if (confirmBox(r.message)) hmStart(true); return; }
-    try { localStorage.setItem('smsUdise:' + ((S.boot && S.boot.email) || ''), u); } catch (x) {}
-    window.SMS_SPLASH_NOW = true; S.screen = 'home'; start();
-  }).catch(function(err){ loginErr(err && err.message ? err.message : String(err)); });
+  if (!/^\d{11}$/.test(p.udise)) return bad('wU', 'UDISE number: type exactly 11 digits, with no spaces or other characters.');
+  if (p.schoolName.length < 3 || !/^[\p{L}\p{M}\p{N} ]+$/u.test(p.schoolName)) return bad('wN', 'School name: letters, numbers and spaces only. No dots or special characters.');
+  if (p.address.length < 3) return bad('wA', 'Type the school’s address.');
+  if (p.hmName.length < 2 || !/^[\p{L}\p{M} .]+$/u.test(p.hmName)) return bad('wH', 'Head Master name: letters and spaces only.');
+  if (!/^[6-9]\d{9}$/.test(p.hmPhone)) return bad('wP', 'Head Master phone: type the 10-digit mobile number.');
+  var go = $('wGo'); if (go) go.disabled = true;
+  call('schoolSetup', p).then(entered).catch(function(err){ if (go) go.disabled = false; loginErr(err && err.message ? err.message : String(err)); });
+}
+function schoolChoose(udise){
+  if ($('wErr')) $('wErr').textContent = '';
+  call('schoolChoose', { udise: udise }).then(entered).catch(function(err){ loginErr(err && err.message ? err.message : String(err)); });
+}
+// a teacher the sign-in list does not know yet: Google shows the files shared with this Gmail; the teacher selects "SMS Data – school"
+function teacherOpen(){
+  if ($('wErr')) $('wErr').textContent = '';
+  SMSG.pickSchool().then(function(id){ if (!id) throw new Error('No file was selected.'); return call('staffOpen', { dbId: id }); })
+    .then(entered).catch(function(err){ loginErr(err && err.message ? err.message : String(err)); });
 }
 function confirmBox(m){ try { return window.confirm(m); } catch (x) { return false; } }
-function staffJoin(){ call('staffJoin', { udise: val('wS') }).then(function(r){ window.SMS_SPLASH_NOW = true; start(); }).catch(fail); }
 // another Google account (the HM may be signed in with a different Gmail)
 function switchGmail(){ if (window.SMSG && SMSG.switchAccount) SMSG.switchAccount(); S = { boot: null, screen: 'home', cache: {} }; start(); }
 // Sign out: forget this school on this device and end the Google session
 function signOut(){
+  try { localStorage.removeItem('smsLastSchool'); } catch (x) {}
   call('signOut').then(function(){ switchGmail(); }).catch(function(){ switchGmail(); });
 }
 
@@ -273,23 +519,23 @@ function signOut(){
  * ===================================================================== */
 function can(what){
   var m = S.boot.me;
-  var teach = m.teaches && m.teaches.length;
+  var teach = (m.teaches && m.teaches.length) || (m.subjects && m.subjects.length);
   switch (what){
     case 'hm': return m.isHM;
     case 'marks': return m.isHM || m.deo || !!m.ct || teach;
-    case 'results': return m.isHM || !!m.ct;
+    case 'results': return m.isHM;                 // results are for the Head Master only
     case 'att': return m.isHM || m.deo || !!m.ct;
     case 'import': return m.isHM || m.deo;
-    case 'report': return m.isHM || m.deo || !!m.ct;
+    case 'report': return m.isHM || m.deo;
     case 'students': return true;
   }
   return false;
 }
 var NAV = [
   ['', 'home', 'Home', 'students'],
-  ['School', 'setup', 'Setup', 'hm'], ['', 'exams', 'Exams & Max Marks', 'hm'], ['', 'calendar', 'Academic Calendar', 'students'],
+  ['School', 'setup', 'Setup', 'hm'], ['', 'exams', 'Exams & Max Marks', 'hm'], ['', 'calendar', 'Academic Calendar', 'office'],
   ['', 'staff', 'Staff', 'hm'],
-  ['Students', 'students', 'Students', 'students'], ['', 'import', 'Import Hub', 'import'],
+  ['Students', 'students', 'Students', 'stu'], ['', 'import', 'Import Hub', 'import'],
   ['Academics', 'marks', 'Marks Entry', 'marks'], ['', 'results', 'Results', 'results'], ['', 'att', 'Attendance', 'att'],
   ['Tools', 'report', 'Report Builder', 'report'], ['', 'changes', 'Changes & Undo', 'hm'], ['', 'parent', 'Parent Portal', 'hm']
 ];
@@ -321,25 +567,34 @@ function go(s){
 var CHECK_GO = { school: 'setup', classes: 'setup', subjects: 'setup', exams: 'exams', calendar: 'calendar', staff: 'staff', students: 'admissions', mobiles: 'mobiles', parent: 'parent' };
 function screenHome(){
   call('home').then(function(d){
-    var m = S.boot.me, h = window.homeTiles ? homeTiles() : '<h1>Home</h1>';
-    h += '<div class="stats"><div class="stat"><span class="mute">Students</span><b>' + d.counts.students + '</b></div>' +
-      '<div class="stat"><span class="mute">Staff</span><b>' + d.counts.staff + '</b></div>' +
-      '<div class="stat"><span class="mute">Sections</span><b>' + d.counts.sections + '</b></div></div>';
+    var m = S.boot.me, h = homeTiles(d), cards = [], side = [];
+    if (m.isHM) cards.push('<div class="card" id="homeAct"><h2 style="margin:0">Staff activity</h2><p class="mute" style="margin:8px 0 0">Loading…</p></div>');
     if (d.checklist){
-      var left = d.checklist.filter(function(x){ return !x.done; }).length;
-      h += '<div class="card"><h2>Setup checklist ' + (left ? '<span class="pill warn">' + left + ' left</span>' : '<span class="pill ok">done</span>') + '</h2><ul class="check">';
-      d.checklist.forEach(function(x){ h += '<li class="' + (x.done ? 'done' : '') + '"><a href="#" onclick="go(\'' + CHECK_GO[x.id] + '\');return false">' + e(x.label) + '</a></li>'; });
-      h += '</ul><p class="mute">You can do these in any order, and come back later.</p></div>';
+      var left = d.checklist.filter(function(x){ return !x.done; }).length, all = d.checklist.length, c = '';
+      c += '<div class="card ckCard"><h2>Setup checklist ' + (left ? '<span class="pill warn">' + left + ' left</span>' : '<span class="pill ok">done</span>') + '</h2>' +
+        '<div class="ckBar" aria-hidden="true"><i style="transform:scaleX(' + (all ? (all - left) / all : 1).toFixed(3) + ')"></i></div><ul class="check">';
+      d.checklist.forEach(function(x){ c += '<li class="' + (x.done ? 'done' : '') + '"><a href="#" onclick="go(\'' + CHECK_GO[x.id] + '\');return false">' + e(x.label) + '</a></li>'; });
+      side.push(c + '</ul><p class="mute">You can do these in any order, and come back later.</p></div>');
     }
     if (!m.isHM){
-      h += '<div class="card"><h2>My work</h2>' + (m.ct ? '<p>Class teacher of <b>' + e(m.ct) + '</b></p>' : '') +
+      side.push('<div class="card"><h2>My work</h2>' + (m.ct ? '<p>Class teacher of <b>' + e(m.ct) + '</b></p>' : '') +
         (m.teaches.length ? '<p>Teaches: ' + m.teaches.map(function(t){ return e(t.subject + ' ' + t.cls + '-' + t.sec); }).join(', ') + '</p>' : '') +
-        (m.deo ? '<p>Data entry: marks and attendance of all classes.</p>' : '') + '</div>';
+        (m.deo ? '<p>Data entry: marks and attendance of all classes.</p>' : '') +
+        (!m.deo ? '<p class="mute">' + (m.ct ? 'You can update your own class: students, attendance, parents’ mobile numbers, admission forms, reports and certificates. ' : '') + 'Marks entry: ' +
+          [m.ct ? 'every subject of your class ' + e(m.ct) : '', (m.subjects || []).length ? e(m.subjects.join(', ')) + ' in every class' : ''].filter(Boolean).join(', and ') +
+          (!m.ct && !(m.subjects || []).length ? 'ask the Head Master to write your main subject in the staff list' : '') + '.</p>' : '') + '</div>');
     }
     var keys = Object.keys(d.byClass).sort(function(a, b){ return parseInt(a) - parseInt(b) || (a < b ? -1 : 1); });
-    if (keys.length) h += '<div class="card"><h2>Students by section</h2><div class="row">' + keys.map(function(k){ return '<span class="pill">' + e(k) + ': ' + d.byClass[k] + '</span>'; }).join(' ') + '</div></div>';
-    if (d.upcoming.length) h += '<div class="card"><h2>Coming up</h2><table>' + d.upcoming.map(function(u){ return '<tr><td>' + e(u.from) + (u.to && u.to !== u.from ? ' → ' + e(u.to) : '') + '</td><td><span class="pill">' + e(u.type) + '</span></td><td>' + e(u.title) + '</td></tr>'; }).join('') + '</table></div>';
-    main(h);
+    if (keys.length && !d.teacher){
+      var top = Math.max.apply(null, keys.map(function(k){ return Number(d.byClass[k]) || 0; })) || 1;
+      cards.push('<div class="card secCard"><h2>Students by section</h2><div class="secBars">' + keys.map(function(k, i){
+        return '<div class="sb" style="--h:' + Math.max(.04, (Number(d.byClass[k]) || 0) / top).toFixed(3) + ';--i:' + i + '"><b>' + d.byClass[k] + '</b><i></i><span>' + e(k) + '</span></div>'; }).join('') + '</div></div>');
+    }
+    if (d.upcoming.length) cards.push('<div class="card"><h2>Coming up</h2><table>' + d.upcoming.map(function(u){ return '<tr><td>' + e(u.from) + (u.to && u.to !== u.from ? ' → ' + e(u.to) : '') + '</td><td><span class="pill">' + e(u.type) + '</span></td><td>' + e(u.title) + '</td></tr>'; }).join('') + '</table></div>');
+    // two columns of frames, each as tall as its own content
+    var cols = [cards, side].filter(function(x){ return x.length; });
+    main(h + (cols.length ? '<div class="homeCols">' + cols.map(function(x){ return '<div class="homeCol">' + x.join('') + '</div>'; }).join('') + '</div>' : ''));
+    homeActivity();
   }).catch(fail);
 }
 
@@ -354,7 +609,7 @@ function screenSetup(){
       fld('sName', 'School name', s.SchoolName) + fld('sUdise', 'UDISE', s.UDISE, 'readonly') + '</div><div class="row">' +
       fld('sAddr', 'Address / Village', s.Address) + fld('sMandal', 'Mandal', s.Mandal) + fld('sDist', 'District', s.District) + '</div><div class="row">' +
       fld('sMgmt', 'Management (ZP, Govt, Private…)', s.Management) + fld('sMed', 'Medium', s.Medium) + '</div><div class="row">' +
-      fld('sYear', 'Academic year', s.AcademicYear) + fld('sStart', 'Year starts (YYYY-MM-DD)', s.YearStart) + fld('sEnd', 'Year ends (YYYY-MM-DD)', s.YearEnd) + '</div>' +
+      fld('sYear', 'Academic year', s.AcademicYear) + fld('sStart', 'Year starts', s.YearStart, 'type="date"') + fld('sEnd', 'Year ends', s.YearEnd, 'type="date"') + '</div>' +
       '<div class="btns"><button class="btn" onclick="saveSchool()">Save school details</button></div></div>';
     var byClass = {};
     d.classes.forEach(function(x){ (byClass[x.cls] = byClass[x.cls] || []).push(x.sec); });
@@ -420,7 +675,7 @@ function editExam(id){
   var h = '<h2>' + (id ? 'Edit exam ' + e(id) : 'Add exam') + '</h2><div class="row">' +
     fld('xId', 'Code (FA1, SA1, PREFINAL…)', x.id, id ? 'readonly' : '') + fld('xName', 'Name', x.name) +
     '<label>Type<select id="xKind">' + opt('FA', 'Formative (FA)', x.kind) + opt('SA', 'Summative (SA)', x.kind) + opt('OTHER', 'Other', x.kind) + '</select></label></div>' +
-    '<div class="row">' + fld('xFrom', 'From (YYYY-MM-DD)', x.from) + fld('xTo', 'To (YYYY-MM-DD)', x.to) + '</div>' +
+    '<div class="row">' + fld('xFrom', 'From', x.from, 'type="date"') + fld('xTo', 'To', x.to, 'type="date"') + '</div>' +
     '<p class="mute">Classes: ' + classes.map(function(c){ return '<label style="display:inline-flex;gap:4px;margin-right:10px"><input type="checkbox" class="xc" value="' + c + '"' + (x.classes.indexOf(c) >= 0 ? ' checked' : '') + '> ' + c + '</label>'; }).join('') + '</p>';
   if (id){
     h += '<h2>Max marks</h2><div class="tbl grid"><table><tr><th>Class</th>';
@@ -542,16 +797,19 @@ function saveStaff(id){
 function screenStudents(){
   var f = S.stuFilter || (S.stuFilter = { cls: '', sec: '', status: 'Active' });
   if (!S.boot.me.isHM && S.boot.me.ct && !f.cls){ f.cls = S.boot.me.ct.split('-')[0]; f.sec = S.boot.me.ct.split('-')[1]; }
+  var own = ownClass();
+  if (own){ f.cls = own.cls; f.sec = own.sec; }
   call('studentsList', f).then(function(d){
     S.stu = d;
+    if (own) d.classes = d.classes.filter(function(x){ return x.cls === own.cls && x.sec === own.sec; });
     var m = S.boot.me, h = '<h1>Students</h1><div class="card"><div class="row">' +
-      '<label>Class<select id="fC" onchange="stuF()">' + opt('', 'All') + uniq(d.classes.map(function(x){ return x.cls; })).map(function(c){ return opt(c, c, f.cls); }).join('') + '</select></label>' +
-      '<label>Section<select id="fS" onchange="stuF()">' + opt('', 'All') + uniq(d.classes.filter(function(x){ return !f.cls || x.cls === f.cls; }).map(function(x){ return x.sec; })).map(function(s){ return opt(s, s, f.sec); }).join('') + '</select></label>' +
+      '<label>Class<select id="fC" onchange="stuF()">' + (own ? '' : opt('', 'All')) + uniq(d.classes.map(function(x){ return x.cls; })).map(function(c){ return opt(c, c, f.cls); }).join('') + '</select></label>' +
+      '<label>Section<select id="fS" onchange="stuF()">' + (own ? '' : opt('', 'All')) + uniq(d.classes.filter(function(x){ return !f.cls || x.cls === f.cls; }).map(function(x){ return x.sec; })).map(function(s){ return opt(s, s, f.sec); }).join('') + '</select></label>' +
       '<label>Status<select id="fSt" onchange="stuF()">' + ['Active', 'TC', 'Left', 'Dropout', 'Passed', 'all'].map(function(s){ return opt(s, s === 'all' ? 'All' : s, f.status); }).join('') + '</select></label></div>';
     var mySec = f.cls && f.sec && (m.isHM || m.ct === f.cls + '-' + f.sec);
-    h += '<div class="btns">' + (mySec ? '<button class="btn" onclick="editStudent()">Add student</button><button class="btn g" onclick="rollScreen()">Roll numbers</button><button class="btn g" onclick="mobileScreen()">Parent mobiles</button>' : '') +
+    h += '<div class="btns">' + (mySec ? (m.isHM ? '<button class="btn" onclick="editStudent()">Add student</button>' : '') + '<button class="btn g" onclick="rollScreen()">Roll numbers</button><button class="btn g" onclick="mobileScreen()">Parent mobiles</button>' : '') +
       (m.isHM ? '<button class="btn g" onclick="S.admOpenUpload = true; go(\'admissions\')">Upload file or paste sheet link</button>' : '') + '</div>' +
-      (!mySec && (m.isHM || m.ct) ? '<p class="mute">Choose one class and section to add students, set roll numbers or enter parent mobiles.</p>' : '') + '</div>';
+      (!mySec && m.isHM ? '<p class="mute">Choose one class and section to add students, set roll numbers or enter parent mobiles.</p>' : '') + (own ? '<p class="mute">Tap a student to update the details. New students are admitted by the Head Master.</p>' : '') + '</div>';
     var full = d.students.length && d.students[0].Father !== undefined;
     h += '<p class="mute">' + d.students.length + ' students</p><div class="tbl"><table><tr><th>Class</th><th>Roll</th><th>Name</th>' + (full ? '<th>Father</th><th>Mobile</th><th>PEN</th>' : '') + '</tr>';
     d.students.forEach(function(s){
@@ -563,6 +821,8 @@ function screenStudents(){
     main(h);
   }).catch(fail);
 }
+// a class teacher (not HM, not data entry) works only in the own class
+function ownClass(){ var m = S.boot.me; if (m.isHM || m.deo || !m.ct) return null; var i = m.ct.lastIndexOf('-'); return { cls: m.ct.slice(0, i), sec: m.ct.slice(i + 1), key: m.ct }; }
 function uniq(a){ var o = []; a.forEach(function(x){ if (o.indexOf(x) < 0) o.push(x); }); return o; }
 function stuF(){ S.stuFilter = { cls: val('fC'), sec: val('fS'), status: val('fSt') }; screenStudents(); }
 var STU_FIELDS = [['Name', 'Name'], ['Class', 'Class'], ['Section', 'Section'], ['Roll', 'Roll No'], ['Gender', 'Gender', 'g'], ['DOB', 'Date of Birth', 'date'], ['AdmNo', 'Admission No'], ['DOJ', 'Date of Joining', 'date'], ['JoinClass', 'Joining Class'], ['PEN', 'PEN ID'], ['APAAR', 'APAAR ID'], ['ChildId', 'Child ID (MIS)'], ['StateCode', 'Student State Code'], ['Father', 'Father Name'], ['Mother', 'Mother Name'], ['Mobile', 'Parent Mobile'], ['Remarks', 'Remarks'],
@@ -837,7 +1097,7 @@ function loadXlsx(){
 }
 function downloadXlsx(name, head, rows){
   loadXlsx().then(function(){
-    var ws = XLSX.utils.aoa_to_sheet([head].concat(rows));
+    var ws = XLSX.utils.aoa_to_sheet([head].concat(rows.map(function(r){ return r.map(function(v){ return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? isoToDmy(v) : v; }); })));
     var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
     XLSX.writeFile(wb, name.replace(/[^A-Za-z0-9_-]+/g, '_') + '.xlsx');
   }).catch(fail);
@@ -1142,6 +1402,9 @@ can = function(w){
     case 'all': return true;
     case 'hmdeo': return m.isHM || m.deo;
     case 'hmct': return m.isHM || !!m.ct;
+    case 'hmdeoct': return m.isHM || m.deo || !!m.ct;   // class teachers: their own class only
+    case 'stu': return m.isHM || m.deo || !!m.ct;
+    case 'office': return m.isHM || m.deo;             // not shown to teachers
     case 'fees': return sw.Fees && (m.isHM || m.fees);
     case 'transport': return sw.Transport && m.isHM;
     case 'library': return sw.Library && (m.isHM || m.lib);
@@ -1150,13 +1413,13 @@ can = function(w){
   }
   return baseCan(w);
 };
-NAV.push(['Timetable', 'tt', 'Timetable', 'all'], ['', 'subs', 'Substitutes', 'hm'],
-  ['Staff Records', 'leave', 'Leave', 'all'], ['', 'payroll', 'Payroll', 'payroll'],
-  ['Documents', 'docs', 'Certificates & Documents', 'hmct'], ['', 'msgs', 'Messages & Notices', 'hmct'],
+NAV.push(['Timetable', 'tt', 'Timetable', 'office'], ['', 'subs', 'Substitutes', 'hm'],
+  ['Staff Records', 'leave', 'Leave', 'office'], ['', 'payroll', 'Payroll', 'payroll'],
+  ['Documents', 'docs', 'Certificates & Documents', 'hmct'], ['', 'msgs', 'Messages & Notices', 'hm'],
   ['Office', 'fees', 'Fees', 'fees'], ['', 'transport', 'Transport', 'transport'], ['', 'library', 'Library', 'library'], ['', 'inventory', 'Inventory', 'inventory'],
   ['Admin', 'switches', 'Settings & Switches', 'hm'], ['', 'yearend', 'Backup & Year End', 'hm']);
 // Admissions first in the students group (group renamed "Admissions & Students")
-(function(){ var i = NAV.findIndex(function(n){ return n[1] === 'students'; }); NAV[i][0] = 'Admission and Student Management'; NAV.splice(i, 0, ['Admission and Student Management', 'admissions', 'Admissions', 'hmdeo']); NAV.splice(i + 2, 0, ['Admission and Student Management', 'mobiles', 'Mobile Number Update', 'hmdeo']); NAV.push(['', 'staffup', 'Upload Staff List', 'hm'], ['', 'attup', 'Upload MIS File', 'import'], ['', 'libup', 'Upload Book List', 'library'], ['', 'marksup', 'Upload Marks File', 'hm']); })();
+(function(){ var i = NAV.findIndex(function(n){ return n[1] === 'students'; }); NAV[i][0] = 'Admission and Student Management'; NAV.splice(i, 0, ['Admission and Student Management', 'admissions', 'Admissions', 'hmdeoct']); NAV.splice(i + 2, 0, ['Admission and Student Management', 'mobiles', 'Mobile Number Update', 'hmdeoct']); NAV.push(['', 'staffup', 'Upload Staff List', 'hm'], ['', 'ctassign', 'Class Teachers & Sign-in', 'hm'], ['', 'activity', 'Staff Activity', 'hm'], ['', 'attup', 'Upload MIS File', 'import'], ['', 'libup', 'Upload Book List', 'library'], ['', 'marksup', 'Upload Marks File', 'hm']); })();
 // Reports & Cards (the Smart School AI Tools) right after Results
 NAV.splice(NAV.findIndex(function(n){ return n[1] === 'results'; }) + 1, 0, ['', 'tools', 'Reports & Cards', 'hmct']);
 // each module has its own upload (staff → School & Staff, MIS → Attendance, books → Library); the Import Hub in Admissions is for students only
@@ -1388,7 +1651,7 @@ SCREENS.docs = function(){
     var hm = S.boot.me.isHM;
     var h = '<h1>Certificates & Documents</h1><div class="card"><p class="mute">Pick a format, pick the students (or staff), print. Every «Field» fills itself from the school records. Many copies fit on one sheet (1–4 per page).</p>' +
       (hm ? '<div class="btns"><button class="btn" onclick="tplEdit(null,\'text\')">New format (type / paste text)</button><button class="btn g" onclick="tplEdit(null,\'image\')">New format from a picture (WhatsApp image)</button></div>' : '') + '</div>';
-    h += '<div class="stats">' + d.templates.map(function(t){ return '<div class="stat"><b style="font-size:16px">' + e(t.name) + '</b><span class="mute small">' + (t.kind === 'staff' ? 'Staff' : 'Students') + ' · ' + t.perPage + ' per page' + (t.mode === 'image' ? ' · picture' : '') + '</span><div class="btns"><button class="btn sm" onclick="docPick(\'' + e(t.id) + '\')">Use</button>' + (hm ? '<button class="btn sm g" onclick="tplEdit(\'' + e(t.id) + '\')">Edit</button>' : '') + '</div></div>'; }).join('') + '</div>';
+    h += '<div class="stats">' + d.templates.map(function(t){ return '<div class="stat"><b style="font-size:16px">' + e(t.name) + '</b><span class="mute small">' + (t.kind === 'staff' ? 'Staff' : 'Students') + ' · ' + t.perPage + ' per page' + (t.mode === 'image' ? ' · picture' : '') + (t.mode === 'model' ? ' · school model' : '') + '</span><div class="btns"><button class="btn sm" onclick="docPick(\'' + e(t.id) + '\')">Use</button>' + (hm && t.mode !== 'model' ? '<button class="btn sm g" onclick="tplEdit(\'' + e(t.id) + '\')">Edit</button>' : '') + '</div></div>'; }).join('') + '</div>';
     h += '<div id="docArea"></div>';
     main(h);
   }).catch(fail);
@@ -1411,7 +1674,8 @@ window.docLoad = function(p){
     S.docD = d;
     var h = '<div class="card"><h2>' + d.records.length + ' ' + (t.kind === 'staff' ? 'staff' : 'students') + '</h2><div class="btns" style="margin-top:0"><button class="btn sm g" onclick="qa(\'.dcx\').forEach(function(i){i.checked=true})">Tick all</button><button class="btn sm g" onclick="qa(\'.dcx\').forEach(function(i){i.checked=false})">Untick all</button></div><div class="sel" style="margin-top:8px">' +
       d.records.map(function(r, i){ return '<label><input type="checkbox" class="dcx" value="' + i + '" checked> ' + e(r._label) + '</label>'; }).join('') + '</div>' +
-      '<div class="row" style="margin-top:10px"><label class="fld s">Copies per page<select id="dcPP">' + [1, 2, 3, 4].map(function(n){ return opt(n, n, t.perPage); }).join('') + '</select></label></div><div class="btns"><button class="btn" onclick="docPrint()">Print / Save as PDF</button></div></div>';
+      (t.mode === 'model' ? mdlPanel(t, d) : '<div class="row" style="margin-top:10px"><label class="fld s">Copies per page<select id="dcPP">' + [1, 2, 3, 4].map(function(n){ return opt(n, n, t.perPage); }).join('') + '</select></label></div>') +
+      '<div class="btns"><button class="btn" onclick="docPrint()">Print / Save as PDF</button></div></div>';
     $(t.kind === 'staff' ? 'docArea' : 'docList').innerHTML = h;
   }).catch(fail);
 };
@@ -1440,12 +1704,188 @@ window.docPrint = function(){
   var t = S.docT, d = S.docD, pp = Number(val('dcPP')) || 1;
   var recs = qa('.dcx:checked').map(function(i){ return d.records[Number(i.value)]; });
   if (!recs.length){ toast('Tick at least one', true); return; }
+  if (t.mode === 'model'){ mdlPrint(t, d, qa('.dcx:checked').map(function(i){ return Number(i.value); })); return; }
   withImage(t, function(img){
     var hmm = Math.floor(284 / pp), html = '';
     for (var i = 0; i < recs.length; i += pp){ html += '<div class="page">' + recs.slice(i, i + pp).map(function(r){ return copyHtml(t, r, d.common, hmm, img); }).join('') + '</div>'; }
     printHtml(html);
   });
 };
+/* ---- class teachers on one screen, and who can sign in ---- */
+SCREENS.ctassign = function(){
+  call('staffList').then(function(d){
+    S.ctD = d;
+    var hm = String(d.hmEmail || '').toLowerCase();
+    var act = d.staff.filter(function(r){ return r.Active !== 'No'; });
+    var teach = act.filter(function(r){ return r.Type !== 'Non-teaching' && String(r.Gmail || '').toLowerCase() !== hm; });
+    var bySec = {}; act.forEach(function(r){ if (r.ClassTeacherOf) bySec[r.ClassTeacherOf] = r.StaffId; });
+    var h = '<h1>Class Teachers & Sign-in</h1><div class="card"><p class="mute">Choose the class teacher of each section. A class teacher signs in with the Gmail written in the staff list (no code or key) and sees attendance, marks and students of that section only.</p><div class="tbl"><table><tr><th>Section</th><th>Class teacher</th><th>Gmail for sign-in</th></tr>' +
+      d.classes.map(function(sec){ var cur = bySec[sec] || ''; return '<tr><td><b>' + e(sec) + '</b></td><td><select class="ctSel" data-sec="' + e(sec) + '" onchange="ctMail(this)"><option value="">— none —</option>' + teach.map(function(r){ return opt(r.StaffId, r.Name + (r.Designation ? ' (' + r.Designation + ')' : ''), cur); }).join('') + '</select></td><td class="small" id="ctm_' + e(sec) + '">' + ctMailTxt(cur) + '</td></tr>'; }).join('') +
+      '</table></div><div class="btns"><button class="btn" onclick="ctSave()">Save class teachers</button></div></div>';
+    var can = act.filter(function(r){ return r.Gmail && String(r.Gmail).toLowerCase() !== hm && (r.Type !== 'Non-teaching' || r.Roles); });
+    h += '<div class="card"><h2>Who can sign in (' + can.length + ')</h2><p class="mute">Everyone below can sign in with their own Gmail. To stop someone, remove the Gmail or mark the person inactive in Staff. If a teacher changes Gmail, write the new Gmail in Staff; the old one stops working.</p><div class="tbl"><table><tr><th>Name</th><th>Gmail</th><th>Role</th></tr>' +
+      (can.length ? can.map(function(r){ return '<tr><td>' + e(r.Name) + '</td><td>' + e(r.Gmail) + '</td><td>' + e(r.ClassTeacherOf ? 'Class Teacher ' + r.ClassTeacherOf : (r.Designation || 'Teacher')) + '</td></tr>'; }).join('') : '<tr><td colspan="3" class="mute">No staff Gmail yet. Add Gmails in Staff.</td></tr>') + '</table></div>' +
+      '<p class="mute small">Ask each teacher to turn on 2-Step Verification for their Gmail: it is the lock of this website too.</p></div>';
+    main(h);
+  }).catch(fail);
+};
+function ctMailTxt(id){ var r = (S.ctD.staff || []).filter(function(x){ return x.StaffId === id; })[0]; if (!r) return ''; return r.Gmail ? e(r.Gmail) : '<span style="color:#b3261e">No Gmail: add it in Staff, or this teacher cannot sign in</span>'; }
+window.ctMail = function(sel){ $('ctm_' + sel.getAttribute('data-sec')).innerHTML = ctMailTxt(sel.value); };
+window.ctSave = function(){
+  var map = {}; qa('.ctSel').forEach(function(s){ map[s.getAttribute('data-sec')] = s.value; });
+  call('classTeachersSave', { map: map }).then(function(r){ toast('Saved' + (r.noGmail && r.noGmail.length ? '. No Gmail yet: ' + r.noGmail.join(', ') : '')); SCREENS.ctassign(); }).catch(fail);
+};
+/* ---- the school's own models: Study & Conduct, TC application, PTM invitation ---- */
+/* The website itself is English only; these printed letters for parents can also be printed in Telugu. */
+var MDL_COLS = {
+  study: [['AdmNo', 'Admn No'], ['Name', 'Student'], ['Father', 'Father'], ['JoinRoman', 'From class'], ['LeaveRoman', 'To class'], ['JoinAY', 'From year (e.g. 2020-21)'], ['LeaveAY', 'To year (e.g. 2026-27)']],
+  tcapp: [['Name', 'Student'], ['Father', 'Father / Guardian'], ['JoinRoman', 'Joined class'], ['JoinYear', 'Joined year'], ['Repeater', 'Repeated a class?'], ['LeaveRoman', 'Leaving class'], ['LeaveYear', 'Leaving year']],
+  ptm: [['Name', 'Student'], ['Father', 'Parent name']]
+};
+var WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+var WEEKDAYS_TE = ['ఆదివారం', 'సోమవారం', 'మంగళవారం', 'బుధవారం', 'గురువారం', 'శుక్రవారం', 'శనివారం'];
+function mdlDay(iso, te){ if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return ''; return (te ? WEEKDAYS_TE : WEEKDAYS)[new Date(iso + 'T12:00:00').getDay()]; }
+// "9.00 AM" → "ఉదయం 9.00 గం. లకు"
+function mdlTimeTe(t){
+  var m = String(t || '').match(/(\d{1,2})[.:](\d{2})\s*([AaPp])?/); if (!m) return t ? e(t) : '';
+  var h = Number(m[1]), pm = m[3] && /p/i.test(m[3]), h24 = pm && h < 12 ? h + 12 : h;
+  var part = h24 < 12 ? 'ఉదయం' : (h24 < 16 ? 'మధ్యాహ్నం' : 'సాయంత్రం');
+  return part + ' ' + m[1] + '.' + m[2] + ' గం. లకు';
+}
+var PTM_TITLE = { mega: 'MEGA PTM', regular: 'PARENTS–TEACHERS MEETING' };
+// ready lines the Head Master can tick; each is printed in the language chosen for the letter
+var PTM_EXTRA = [
+  ['lunch', 'Lunch is provided for the parents', 'Lunch will be provided for all the parents who attend the meeting.', 'సమావేశానికి హాజరైన తల్లిదండ్రులందరికీ మధ్యాహ్న భోజన వసతి కలదు.']
+];
+window.mdlKind = function(){ var k = val('mdKind'), t = $('mdTitle'); if (t && (!t.value || t.value === PTM_TITLE.mega || t.value === PTM_TITLE.regular)) t.value = PTM_TITLE[k]; var f = $('mdFunRow'); if (f) f.style.display = k === 'mega' ? '' : 'none'; };
+function mdlLangSel(){ return '<label class="fld s">Print in<select id="mdLang">' + opt('en', 'English') + opt('te', 'Telugu (for parents)') + '</select></label>'; }
+function mdlPanel(t, d){
+  var L = t.layout, h = '<div class="card" style="margin-top:10px;background:#f8fafc"><h3 style="margin:0 0 6px">Details for printing</h3>';
+  if (L === 'study') h += '<div class="row"><label>Date on the certificate<input type="date" id="mdDate" value="' + today() + '"></label>' + fld('mdConduct', 'Conduct', 'Satisfactory') + '</div>';
+  if (L === 'tcapp') h += '<div class="row">' + mdlLangSel() + '<label>Date on the application (blank = leave empty)<input type="date" id="mdDate" value=""></label></div><div class="row"><span class="mute">Pre-tick the certificates asked for (leave all blank to let the parent tick):</span>' +
+    ['TC', 'SC', 'MARKS MEMO'].map(function(c, i){ return '<label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" class="mdCert" value="' + i + '"> ' + c + '</label>'; }).join('') + '</div>';
+  if (L === 'ptm') h += '<div class="row"><label class="fld s">Meeting<select id="mdKind" onchange="mdlKind()">' + opt('mega', 'Mega PTM (celebration, competitions)') + opt('regular', 'Regular PTM (progress only)') + '</select></label>' + mdlLangSel() +
+    '<label class="fld s">Cards per sheet<select id="mdPer">' + opt(4, '4 per sheet (A4 sideways)', 4) + opt(2, '2 per sheet (A4 upright, bigger)') + '</select></label></div>' +
+    '<div class="row"><label style="flex:1 1 100%">School name (printed as the heading on top; type it in Telugu for a Telugu letter)<input id="mdSchool" value="' + e(d.common.SchoolName || '') + '"></label></div>' +
+    '<div class="row">' + fld('mdTitle', 'Meeting name', PTM_TITLE.mega) + '<label>Meeting date<input type="date" id="mdDate" value="' + today() + '"></label>' + fld('mdTime', 'Time', '9.00 AM') + fld('mdPlace', 'Place', d.common.SchoolName || '') + '</div>' +
+    '<div class="row"><label id="mdFunRow" style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="mdFun" checked> Mention the competitions and games for parents</label>' +
+    '<label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="mdNames" checked> Write the parent and student names (untick to print blank cards)</label></div>' +
+    '<div class="row">' + PTM_EXTRA.map(function(x){ return '<label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" class="mdExtra" value="' + x[0] + '"> ' + e(x[1]) + '</label>'; }).join('') + '</div>' +
+    '<div class="row"><label style="flex:1 1 100%">Anything else to add (leave empty for nothing; printed exactly as you type it)<input id="mdNote" maxlength="220"></label></div>';
+  var cols = MDL_COLS[L];
+  h += '<p class="mute small" style="margin:8px 0 4px">Check each line before printing. Anything changed here is used only for this print; blank boxes print as a line to fill by hand. To fill them for good, complete the admission form.</p><div class="tbl"><table class="mdT"><tr><th>#</th>' + cols.map(function(c){ return '<th>' + e(c[1]) + '</th>'; }).join('') + '</tr>' +
+    d.records.map(function(r, i){ return '<tr data-i="' + i + '"><td>' + (i + 1) + '</td>' + cols.map(function(c){ var w = /Name|Father/.test(c[0]) ? 'min-width:150px' : 'width:90px'; var v = c[0] === 'Father' ? (r.Father || r.Guardian || '') : r[c[0]]; return '<td><input id="md_' + i + '_' + c[0] + '" value="' + e(v || '') + '" style="' + w + '"></td>'; }).join('') + '</tr>'; }).join('') + '</table></div></div>';
+  return h;
+}
+function mdlRec(i, rec){
+  var r = {}; Object.keys(rec).forEach(function(k){ r[k] = rec[k]; });
+  (MDL_COLS[S.docT.layout] || []).forEach(function(c){ var x = $('md_' + i + '_' + c[0]); if (x) r[c[0]] = x.value.trim(); });
+  return r;
+}
+function mdlV(v, wide){ return v ? '<b>' + e(v) + '</b>' : '<span class="mdBlank" style="min-width:' + (wide || 30) + 'mm"></span>'; }
+function mdlSchoolLine(c){
+  var n = String(c.SchoolName || '').toUpperCase(), a = String(c.Address || '').split(',')[0].trim().toUpperCase();
+  return a && n.indexOf(a) < 0 ? n + ', ' + a : n;
+}
+function mdlStudy(r, c, o){
+  var f = r.Gender === 'Female', m = r.Gender === 'Male';
+  return '<div class="mdl mdSt"><div class="mdC mdU" style="font-size:1.35em">STUDY AND CONDUCT CERTIFICATE</div><div class="mdC mdU" style="font-size:1.05em;margin-top:1mm">' + e(mdlSchoolLine(c)) + '</div>' +
+    '<div class="mdRow" style="margin-top:9mm"><div>Admn No : ' + mdlV(r.AdmNo, 25) + '</div><div>Date : ' + (o.date ? '<b>' + e(o.date) + '</b>' : mdlV('', 28)) + '</div></div>' +
+    '<p class="mdP">This is to certify that ' + mdlV(r.Name, 60) + ' ' + (f ? 'Daughter' : (m ? 'Son' : 'Son/Daughter')) + ' of Sri ' + mdlV(r.Father, 50) + ' has studied in this School from class ' + mdlV(r.JoinRoman, 12) + ' to ' + mdlV(r.LeaveRoman, 12) +
+    ' during the period from ' + mdlV(r.JoinAY, 18) + ' to ' + mdlV(r.LeaveAY, 18) + ' and during that time ' + (f ? 'her' : (m ? 'his' : 'his/her')) + ' conduct has been <b>' + e(o.conduct || 'Satisfactory') + '</b>.</p>' +
+    '<div class="mdSig"><div>Place : ' + e(String(c.Address || '').split(',')[0]) + '</div><div class="mdSign">Signature of the Head Master</div></div></div>';
+}
+var TC_L = {
+  en: { t: 'Application for TC/SC/MARKS MEMO', adm: 'Admn No', cls: 'Class', date: 'Date', rows: ['Full name of the student', 'Name of the father / guardian', 'Class and year in which the student first joined this school', 'Did the student study in any class for two or more years? If yes, give the details', 'Class and year studying / studied when leaving the school', 'Certificates needed (mark with ✓)', 'Signature of the student / father / guardian'] },
+  te: { t: 'Application for TC/SC/MARKS MEMO', adm: 'అడ్మిషన్ నం.', cls: 'తరగతి', date: 'తేదీ', rows: ['విద్యార్థి పూర్తి పేరు', 'తండ్రి/సంరక్షకుని పేరు', 'విద్యార్థి మొదట ఏ తరగతి లోనికి ఏ సంవత్సరము చేరి ఉండెను', 'ఏ తరగతిలోనైనను రెండుగాని అంతకు మించి గాని సంవత్సరములు చదివి యుండెనా? అయినచో వివరములు తెలుపుము', 'పాఠశాల విడిచినప్పుడు చదువుచున్న /చదివిన తరగతి మరియు సంవత్సరము', 'కావలసిన సర్టిఫికెట్ వివరములు ✓ మార్కుతో గుర్తించుము', 'విద్యార్థి/తండ్రి/సంరక్షకుని సంతకము'] }
+};
+function mdlTcApp(r, c, o){
+  var T = TC_L[o.lang] || TC_L.en;
+  var row = function(n, v){ return '<tr><td class="mdN">' + n + '.</td><td>' + T.rows[n - 1] + '</td><td class="mdK">:</td><td>' + v + '</td></tr>'; };
+  var cy = function(cl, yr){ return cl || yr ? '<b>' + e(cl || '____') + ' ( ' + e(yr || '____') + ' )</b>' : mdlV('', 30); };
+  var certs = ['TC', 'SC', 'MARKS MEMO'].map(function(x, i){ return '<span class="mdCert1"><span class="mdBox">' + (o.certs.indexOf(i) >= 0 ? '✓' : '') + '</span>' + x + '</span>'; }).join(' ');
+  return '<div class="mdl mdTc' + (o.lang === 'te' ? ' tel' : '') + '"><div class="mdC mdU" style="font-size:1.45em;font-weight:700">' + T.t + '</div>' +
+    '<div class="mdRow" style="justify-content:flex-end;gap:8mm;margin:3mm 0 5mm"><div>' + T.adm + ' : ' + mdlV(r.AdmNo, 20) + '</div><div>' + T.cls + ' : ' + mdlV(r.Class ? r.Class + (r.Section ? '-' + r.Section : '') : '', 15) + '</div></div><table class="mdRows">' +
+    row(1, mdlV(r.Name, 60)) + row(2, mdlV(r.Father, 60)) + row(3, cy(r.JoinRoman, r.JoinYear)) + row(4, mdlV(r.Repeater, 30)) + row(5, cy(r.LeaveRoman, r.LeaveYear)) + row(6, '<b>' + certs + '</b>') + row(7, '') + '</table>' +
+    '<div class="mdSig"><div>' + T.date + ' : ' + (o.date ? '<b>' + e(o.date) + '</b>' : mdlV('', 28)) + '</div><div></div></div></div>';
+}
+function mdlPtm(r, c, o){
+  var te = o.lang === 'te', mega = o.kind !== 'regular', nm = o.names;
+  var parent = nm ? (r.Father || r.Guardian || r.Mother || '') : '';
+  var place = o.place || c.SchoolName || '';
+  var dateBox = '<span class="mdHl">' + e(o.date || '__________') + '</span>';
+  var stuName = '<span class="mdDot" style="min-width:40mm">' + (nm ? '<b>' + e(r.Name || '') + '</b>' : '') + '</span>';
+  var stuCls = '<span class="mdDot" style="min-width:40mm">' + (nm && r.Class ? '<b>' + e(r.Class + (r.Section ? '-' + r.Section : '')) + '</b>' : '') + '</span>';
+  var tt = o.title || PTM_TITLE[mega ? 'mega' : 'regular'];
+  if (te && tt === PTM_TITLE.regular) tt = 'తల్లిదండ్రులు – ఉపాధ్యాయుల సమావేశం';
+  var title = (o.school ? '<div class="mdC mdPtSch">' + e(o.school) + '</div>' : '') + '<div class="mdC mdPtT">' + (mega ? '❖ ' : '') + e(tt) + (mega ? ' ❖' : '') + '</div>';
+  var add = PTM_EXTRA.filter(function(x){ return (o.extra || []).indexOf(x[0]) >= 0; }).map(function(x){ return e(x[te ? 3 : 2]); });
+  if (o.note) add.push(e(o.note));
+  var extra = add.length ? '<p class="mdPp mdPtX"><b>' + (te ? 'గమనిక' : 'Note') + ':</b> ' + add.join(' ') + '</p>' : '';
+  var h;
+  if (te){
+    var when = '<span class="mdHl">తేదీ: ' + e(o.date || '__________') + ' ' + e(o.dayTe || '') + ' నాడు ' + mdlTimeTe(o.time) + '</span>';
+    h = title + (mega
+      ? '<div class="mdC mdPtS">బడి వైపు ఒక అడుగు - తల్లిదండ్రులతో ముచ్చట్లు</div><div class="mdC mdPtS2">( మీ పిల్లల భవిష్యత్తుకోసం మీ సహకారం అవసరం )</div><div class="mdRib">తల్లిదండ్రులు, ఉపాధ్యాయుల సమావేశానికి ఆహ్వానము</div>'
+      : '<div class="mdC mdPtS">మీ పిల్లల ప్రగతి – మనం కలిసి మాట్లాడుకుందాం</div><div class="mdRib">తల్లిదండ్రుల సమావేశానికి ఆహ్వానము</div>') +
+      '<div class="mdLn" style="margin-top:3mm">శ్రీ/శ్రీమతి <span class="mdDot">' + (parent ? '<b>' + e(parent) + '</b>' : '') + '</span> వారికి</div>' +
+      (mega
+        ? '<p class="mdPp" style="text-indent:0;margin-top:2mm">' + when + ' మన గ్రామంలో గల <b>' + e(place) + '</b> నందు జరిగే తల్లిదండ్రుల సమావేశానికి మిమ్మల్ని సగౌరవంగా ఆహ్వానిస్తున్నాము. మీ పిల్లలతో పాఠశాల ఆవరణలో వారి విద్యా వికాసం, వివిధ అంశాలలో మీ పిల్లల యొక్క అభివృద్ధిని ఉపాధ్యాయులతో చర్చించడానికి, మీ పిల్లలతో ఆనందంగా గడపడానికి మీకు ఇది ఒక మంచి అవకాశం.' + (o.fun ? ' తల్లిదండ్రుల కోసం సరదా పోటీలు, ఆటలు కూడా ఏర్పాటు చేస్తున్నాము.' : '') + '</p>' +
+          '<p class="mdPp">కావున మీరు తేదీ: ' + dateBox + ' నాడు జరిగే తల్లిదండ్రుల సమావేశానికి రావాలని పాఠశాల తరుపున మిమ్మల్ని కోరుతున్నాము.</p>' + extra
+        : '<p class="mdPp" style="text-indent:0;margin-top:2mm">' + when + ' మన పాఠశాల <b>' + e(place) + '</b> నందు తల్లిదండ్రులు – ఉపాధ్యాయుల సమావేశం జరుగును. ఈ సమావేశంలో మీ పిల్లల చదువు, హాజరు, ప్రవర్తన మరియు ఇటీవలి పరీక్షల మార్కుల గురించి తరగతి ఉపాధ్యాయులు, విషయ ఉపాధ్యాయులు వివరిస్తారు. మీ సలహాలు, సూచనలు కూడా తెలియజేయవచ్చు.</p>' +
+          '<p class="mdPp">కావున మీరు తేదీ: ' + dateBox + ' నాడు తప్పక హాజరు కావలెనని కోరుతున్నాము.</p>' + extra) +
+      '<div class="mdFt"><div><div>విద్యార్థి పేరు : ' + stuName + '</div><div style="margin-top:2mm">తరగతి : ' + stuCls + '</div></div><div class="mdC mdPtSig">ఇట్లు<br>' + (mega ? 'చైర్మన్ / ప్రధానోపాధ్యాయులు' : 'ప్రధానోపాధ్యాయులు') + '</div></div>';
+  } else {
+    var whenE = '<span class="mdHl">Date: ' + e(o.date || '__________') + (o.day ? ', ' + e(o.day) : '') + (o.time ? ', at ' + e(o.time) : '') + '</span>';
+    h = title + (mega
+      ? '<div class="mdC mdPtS">A Step Towards School – A Chat with Parents</div><div class="mdC mdPtS2">( Your support matters for your children’s future )</div><div class="mdRib">Invitation to the Parents–Teachers Meeting</div>'
+      : '<div class="mdC mdPtS">Your Child’s Progress – Let Us Talk Together</div><div class="mdRib">Invitation to the Parents–Teachers Meeting</div>') +
+      '<div class="mdLn" style="margin-top:3mm">To Sri/Smt. <span class="mdDot">' + (parent ? '<b>' + e(parent) + '</b>' : '') + '</span></div>' +
+      '<div class="mdLn">' + whenE + ' at <b>' + e(place) + '</b></div>' +
+      (mega
+        ? '<p class="mdPp">We are happy to invite you to the Parents–Teachers Meeting at our school. It is a good chance for you to talk with the teachers about your child’s learning and growth in many areas, and to spend a happy time with your child at school.' + (o.fun ? ' Fun competitions and games for parents are also planned.' : '') + '</p>' +
+          '<p class="mdPp">So, on behalf of the school, we request you to attend the Parents’ Meeting on ' + dateBox + '.</p>' + extra
+        : '<p class="mdPp">A Parents–Teachers Meeting will be held at our school. The class teacher and the subject teachers will explain your child’s progress in studies, attendance and conduct, and the marks of the recent examinations. Your suggestions are also welcome.</p>' +
+          '<p class="mdPp">We request you to attend the meeting without fail on ' + dateBox + '.</p>' + extra) +
+      '<div class="mdFt"><div><div>Student’s name : ' + stuName + '</div><div style="margin-top:2mm">Class : ' + stuCls + '</div></div><div class="mdC mdPtSig">Yours,<br>' + (mega ? 'Chairman (SMC) / Head Master' : 'Head Master') + '</div></div>';
+  }
+  return '<div class="mdl mdPtm' + (mega ? '' : ' reg') + (te ? ' tel' : '') + '"><div class="mdPtmIn">' + h + '</div></div>';
+}
+// A long school name or added lines must never be cut off at the bottom of a card: a card that is too full is set in slightly
+// smaller type until everything fits. Measured off-screen, at the real paper size, before printing.
+function mdlFit(html){
+  var box = document.createElement('div');
+  box.style.cssText = 'position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none';
+  box.innerHTML = html;
+  document.body.appendChild(box);
+  var cards = box.querySelectorAll('.mdPtm'), carry = 0;
+  for (var i = 0; i < cards.length; i++){
+    var card = cards[i], inner = card.querySelector('.mdPtmIn');
+    if (!inner) continue;
+    var base = parseFloat(getComputedStyle(card).fontSize) || 11, size = carry && carry < base ? carry : base;
+    if (size < base) card.style.fontSize = size + 'px';
+    while (inner.scrollHeight > inner.clientHeight + 1 && size > 7){ size -= 0.25; card.style.fontSize = size + 'px'; }
+    carry = size < base ? Math.min(base, size + 0.5) : 0;      // the next card has the same wording: start near this size
+    if (size < base && carry){ card.style.fontSize = size + 'px'; }
+  }
+  var out = box.innerHTML;
+  document.body.removeChild(box);
+  return out;
+}
+function mdlPrint(t, d, idx){
+  var L = t.layout, iso = $('mdDate') ? $('mdDate').value : '';
+  var o = { date: iso ? dmyLocal(iso) : '', day: mdlDay(iso), dayTe: mdlDay(iso, true), conduct: val('mdConduct'), certs: qa('.mdCert:checked').map(function(x){ return Number(x.value); }),
+    title: val('mdTitle'), time: val('mdTime'), place: val('mdPlace'), names: $('mdNames') ? $('mdNames').checked : true,
+    lang: $('mdLang') ? val('mdLang') : 'en', kind: $('mdKind') ? val('mdKind') : 'mega', fun: $('mdFun') ? $('mdFun').checked : false,
+    school: $('mdSchool') ? val('mdSchool').replace(/\s+/g, ' ') : '', extra: qa('.mdExtra:checked').map(function(x){ return x.value; }), note: $('mdNote') ? val('mdNote').replace(/\s+/g, ' ') : '' };
+  var recs = idx.map(function(i){ return mdlRec(i, d.records[i]); });
+  var one = { study: mdlStudy, tcapp: mdlTcApp, ptm: mdlPtm }[L], per = L === 'ptm' ? (Number(val('mdPer')) || 4) : 2, land = L === 'ptm' && per === 4, html = land ? '<style>@page{size:A4 landscape;margin:0}</style>' : '';
+  for (var i = 0; i < recs.length; i += per)
+    html += '<div class="page mdPage' + (land ? ' land' : (L === 'ptm' ? ' p2' : '')) + '">' + recs.slice(i, i + per).map(function(r){ return '<div class="mdCell">' + one(r, d.common, o) + '</div>'; }).join('') + '</div>';
+  if (L === 'ptm') html = mdlFit(html);
+  printHtml(html);
+}
+window.mdlPrint = mdlPrint;
 /* ---- format editor ---- */
 window.tplEdit = function(id, mode){
   S.teImg = null; S.teImgNew = false; S.teSel = -1;
@@ -2012,6 +2452,12 @@ SCREENS.admissions = function(){
   call('admissionsInfo').then(function(d){
     S.adm = d;
     var m = S.boot.me;
+    if (d.own){
+      main('<h1>Admissions</h1><div class="card"><h2>Admission forms · Class ' + e(m.ct) + '</h2><p class="mute">Open a student’s form to fill or correct the details and the photo, then save. New admissions are made by the Head Master.</p>' +
+        '<div class="row"><label style="flex:1 1 240px">Find (name, admission no, PEN, father)<input id="alQ" placeholder="Type and press Enter" onkeydown="if(event.key===\'Enter\')admList()"></label></div>' +
+        '<div class="btns"><button class="btn g" onclick="admList()">Search</button></div><div id="alArea"></div></div>');
+      admList(); return;
+    }
     var h = '<h1>Admissions</h1><div class="card"><div class="stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">' +
       '<div class="stat"><div class="mute">Admissions in ' + e(d.year || 'this year') + '</div><b style="font-size:26px">' + d.thisYear + '</b></div>' +
       '<div class="stat"><div class="mute">Next admission number</div><b style="font-size:26px">' + e(d.nextAdmNo) + '</b></div></div>' +
@@ -2041,7 +2487,7 @@ function admList(){
   var area = $('alArea'); if (!area) return;
   call('admissionList', { q: val('alQ'), cls: val('alC') }).then(function(r){
     S.admRows = r.rows;
-    if (!r.rows.length){ area.innerHTML = '<p class="mute">No students found.' + (!val('alQ') && !val('alC') ? ' Use Upload file or Manual admission form above.' : '') + '</p>'; return; }
+    if (!r.rows.length){ area.innerHTML = '<p class="mute">No students found.' + (!val('alQ') && !val('alC') && !(S.adm && S.adm.own) ? ' Use Upload file or Manual admission form above.' : '') + '</p>'; return; }
     var groups = [], cur = null;
     r.rows.forEach(function(x){ var k = x.cls + '-' + x.sec; if (!cur || cur.k !== k){ cur = { k: k, cls: x.cls, sec: x.sec, rows: [] }; groups.push(cur); } cur.rows.push(x); });
     var h = '<p class="mute">' + r.total + ' student' + (r.total === 1 ? '' : 's') + ' in ' + groups.length + ' section' + (groups.length === 1 ? '' : 's') + (r.total > r.rows.length ? ' · showing first ' + r.rows.length + ' — search to narrow' : '') + '</p>';
@@ -2481,11 +2927,13 @@ function admUpRun(commit){
 SCREENS.mobiles = function(){
   var d = S.adm ? Promise.resolve(S.adm) : call('admissionsInfo').then(function(x){ S.adm = x; return x; });
   d.then(function(info){
+    var own = ownClass();
     var f = S.mobF = S.mobF || { cls: '', sec: '', q: '', missing: false };
+    if (own){ f.cls = own.cls; f.sec = own.sec; }
     var classes = uniq(info.classes.map(function(x){ return x.cls; }));
-    main('<h1>Mobile Number Update</h1><div class="card"><p class="mute">Update the parents’ phone numbers class by class. The father’s / parent phone is also the parent’s login for the parent page. Changed numbers turn yellow; press <b>Save changes</b> when done.</p>' +
+    main('<h1>Mobile Number Update</h1><div class="card"><p class="mute">' + (own ? 'Update the parents’ phone numbers of your class.' : 'Update the parents’ phone numbers class by class.') + ' The father’s / parent phone is also the parent’s login for the parent page. Changed numbers turn yellow; press <b>Save changes</b> when done.</p>' +
       '<div id="mobStats" class="stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:10px"></div>' +
-      '<div class="row"><label style="flex:1 1 120px">Class<select id="mbC" onchange="mobSecs();mobLoad()">' + opt('', 'All classes', f.cls) + classes.map(function(c){ return opt(c, 'Class ' + c, f.cls); }).join('') + '</select></label>' +
+      '<div class="row"><label style="flex:1 1 120px">Class<select id="mbC" onchange="mobSecs();mobLoad()">' + (own ? '' : opt('', 'All classes', f.cls)) + classes.map(function(c){ return opt(c, 'Class ' + c, f.cls); }).join('') + '</select></label>' +
       '<label style="flex:1 1 120px">Section<select id="mbS" onchange="mobLoad()"></select></label>' +
       '<label style="flex:2 1 240px">Find (name, father, number)<input id="mbQ" value="' + e(f.q) + '" placeholder="Type and press Enter" onkeydown="if(event.key===\'Enter\')mobLoad()"></label></div>' +
       '<label style="display:flex;flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="mbM" style="width:auto"' + (f.missing ? ' checked' : '') + ' onchange="mobLoad()"> Show only students without the father’s / parent phone</label></div>' +
@@ -2495,7 +2943,7 @@ SCREENS.mobiles = function(){
 };
 function mobSecs(){
   var c = val('mbC'), s = $('mbS'), cur = (S.mobF || {}).sec || '';
-  s.innerHTML = opt('', 'All', cur) + S.adm.classes.filter(function(x){ return x.cls === c; }).map(function(x){ return opt(x.sec, x.sec, cur); }).join('');
+  s.innerHTML = (ownClass() ? '' : opt('', 'All', cur)) + S.adm.classes.filter(function(x){ return x.cls === c; }).map(function(x){ return opt(x.sec, x.sec, cur); }).join('');
   s.disabled = !c;
 }
 function mobLoad(force){
@@ -2851,36 +3299,53 @@ window.admForm = admForm; window.admSave = admSave; window.admPrint = admPrint; 
  * Home = the 13 modules, and the welcome page after login
  * ===================================================================== */
 var MODULES = [
-  ['adm', '🎒', 'Admission and Student Management', 'Admission forms, uploads, student records and parents’ mobile numbers', ['admissions', 'students', 'mobiles', 'import']],
-  ['school', '🏫', 'School & Staff', 'School details, classes, subjects, staff and roles', ['setup', 'staff', 'staffup']],
-  ['exams', '📝', 'Exams, Marks & Results', 'Exams, marks entry, grades, ranks, pass/fail', ['exams', 'marks', 'results', 'marksup']],
-  ['att', '📅', 'Attendance & Calendar', 'Monthly attendance, MIS import, holidays', ['att', 'attup', 'calendar']],
-  ['tt', '🕒', 'Timetable & Substitutes', 'Generate timetable, substitutes for absent teachers', ['tt', 'subs']],
-  ['leave', '🌴', 'Leave Management', 'Leave types, leave records and balances', ['leave']],
-  ['pay', '💰', 'Payroll', 'Salary, loss of pay, payslips', ['payroll'], 'Payroll'],
-  ['docs', '📜', 'Certificates & Letters', 'Study & Conduct, TC letters, PTM invitations', ['docs']],
-  ['msgs', '📢', 'Messages & Notices', 'WhatsApp messages, notices, parent page', ['msgs', 'parent']],
-  ['fees', '🧾', 'Fees', 'Fee structure, collection, receipts, dues', ['fees', 'transport'], 'Fees'],
-  ['lib', '📚', 'Library & Stock Register', 'Books issue and return, stock in and out', ['library', 'inventory', 'libup'], 'Library'],
-  ['rep', '📊', 'Reports & Cards', 'Report cards, rank lists, dashboards, report builder', ['tools', 'report', 'changes']],
-  ['set', '⚙️', 'Settings & Backup', 'Switches, backup, year end', ['switches', 'yearend']]
+  ['adm', SMS_IC.adm, 'Admission and Student Management', 'Admission forms, uploads, student records and parents’ mobile numbers', ['admissions', 'students', 'mobiles', 'import']],
+  ['school', SMS_IC.school, 'School & Staff', 'School details, classes, subjects, staff and roles', ['setup', 'staff', 'ctassign', 'activity', 'staffup']],
+  ['exams', SMS_IC.exams, 'Exams, Marks & Results', 'Exams, marks entry, grades, ranks, pass/fail', ['exams', 'marks', 'results', 'marksup']],
+  ['att', SMS_IC.att, 'Attendance & Calendar', 'Monthly attendance, MIS import, holidays', ['att', 'attup', 'calendar']],
+  ['tt', SMS_IC.tt, 'Timetable & Substitutes', 'Generate timetable, substitutes for absent teachers', ['tt', 'subs']],
+  ['leave', SMS_IC.leave, 'Leave Management', 'Leave types, leave records and balances', ['leave']],
+  ['pay', SMS_IC.pay, 'Payroll', 'Salary, loss of pay, payslips', ['payroll'], 'Payroll'],
+  ['docs', SMS_IC.docs, 'Certificates & Letters', 'Study & Conduct, TC letters, PTM invitations', ['docs']],
+  ['msgs', SMS_IC.msgs, 'Messages & Notices', 'WhatsApp messages, notices, parent page', ['msgs', 'parent']],
+  ['fees', SMS_IC.fees, 'Fees', 'Fee structure, collection, receipts, dues', ['fees', 'transport'], 'Fees'],
+  ['lib', SMS_IC.lib, 'Library & Stock Register', 'Books issue and return, stock in and out', ['library', 'inventory', 'libup'], 'Library'],
+  ['rep', SMS_IC.rep, 'Reports & Cards', 'Report cards, rank lists, dashboards, report builder', ['tools', 'report', 'changes']],
+  ['set', SMS_IC.set, 'Settings & Backup', 'Switches, backup, year end', ['switches', 'yearend']]
 ];
+// teachers see fewer screens in a module, so the module is named for what they actually do there
+var MOD_FULL = MODULES.map(function(m){ return [m[2], m[3]]; });
+var MOD_TEACHER = { adm: ['My Class Students', 'Student details, admission forms and parents’ mobile numbers of your class'], exams: ['Marks Entry', 'Every subject of your own class, and your subject in any class'],
+  att: ['Attendance', 'Monthly attendance of your class'], docs: ['Certificates & Letters', 'Study & Conduct, TC letters and PTM invitations for your class'], rep: ['Reports & Cards', 'Report cards and dashboards of your class'] };
+function modLabels(){
+  var m = S.boot.me, teacher = !m.isHM && !m.deo;
+  MODULES.forEach(function(mod, i){ var t = teacher && MOD_TEACHER[mod[0]]; mod[2] = t ? t[0] : MOD_FULL[i][0]; mod[3] = t ? t[1] : MOD_FULL[i][1]; });
+}
 function navItem(id){ return NAV.filter(function(n){ return n[1] === id; })[0]; }
 function modScreens(mod){ return mod[4].map(navItem).filter(function(n){ return n && can(n[3]); }); }
 function modById(id){ return MODULES.filter(function(x){ return x[0] === id; })[0]; }
 var SCR_MOD = {}; MODULES.forEach(function(m){ m[4].forEach(function(s){ SCR_MOD[s] = m[0]; }); });
 function roleName(m){ return m.isHM ? 'Head Master' : (m.ct ? 'Class Teacher ' + m.ct : (m.deo ? 'Data Entry' : 'Teacher')); }
 function modVisible(mod){ var list = modScreens(mod); return list.length || (S.boot.me.isHM && mod[5]); }
-function homeTiles(){
-  var b = S.boot, m = b.me, sch = b.school || {};
-  var h = '<div class="homeHead"><div><span class="mute">Welcome to</span><h2>' + e(sch.name || 'your school') + '</h2>' +
-    '<span class="mute">UDISE ' + e(sch.udise || '') + (sch.year ? ' · Academic year ' + e(sch.year) : '') + ' · ' + e(roleName(m)) + '</span></div></div>';
-  h += '<h3 class="secT">All modules</h3><div class="modGrid">';
-  MODULES.forEach(function(mod){
-    if (!modVisible(mod)) return;
-    var off = !modScreens(mod).length;
-    h += '<button type="button" class="modTile' + (off ? ' off' : '') + '" onclick="openModule(\'' + mod[0] + '\')">' +
-      '<span class="modIc" aria-hidden="true">' + mod[1] + '</span><span class="modTx"><b>' + e(mod[2]) + '</b><span>' + (off ? 'Turned off · turn on in Settings & Switches' : e(mod[3])) + '</span></span></button>';
+var IC_GO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+function hello(){ var h = new Date().getHours(); return h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening'); }
+function todayLong(){ try { return new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); } catch (x) { return ''; } }
+function homeTiles(d){
+  var b = S.boot, m = b.me, sch = b.school || {}, stats = '';
+  if (d && d.counts){
+    if (d.teacher){ if (m.ct) stats = '<div class="stat"><span class="mute">Students in my class ' + e(m.ct) + '</span><b>' + d.counts.students + '</b></div>'; }
+    else stats = '<div class="stat"><span class="mute">Students</span><b>' + d.counts.students + '</b></div><div class="stat"><span class="mute">Staff</span><b>' + d.counts.staff + '</b></div><div class="stat"><span class="mute">Sections</span><b>' + d.counts.sections + '</b></div>';
+  }
+  var h = '<section class="homeHead hero" id="homeHero"><div class="heroIn"><div class="heroTx"><p class="heroHi">' + hello() + ', ' + e(m.name || '') + '</p><h2>' + e(sch.name || 'your school') + '</h2>' +
+    '<p class="heroMeta"><span>UDISE ' + e(sch.udise || '') + '</span>' + (sch.year ? '<span>Academic year ' + e(sch.year) + '</span>' : '') + '<span>' + e(roleName(m)) + '</span></p></div>' +
+    '<div class="heroSide"><p class="heroDay">' + e(todayLong()) + '</p>' + (stats ? '<div class="stats heroStats">' + stats + '</div>' : '') + '</div></div></section>';
+  var shown = MODULES.filter(modVisible);
+  h += '<h3 class="secT">' + (m.isHM || m.deo ? 'All modules' : 'Your modules') + '<span>' + shown.length + '</span></h3><div class="modGrid">';
+  shown.forEach(function(mod){
+    var n = modScreens(mod).length, off = !n;
+    h += '<button type="button" class="modTile' + (off ? ' off' : '') + '" data-mod="' + mod[0] + '" onclick="openModule(\'' + mod[0] + '\')">' +
+      '<span class="modIc" aria-hidden="true">' + mod[1] + '</span><span class="modTx"><b>' + e(mod[2]) + '</b><span>' + (off ? 'Turned off · turn on in Settings & Switches' : e(mod[3])) + '</span></span>' +
+      '<span class="modFt"><i>' + (off ? 'Off' : n + (n === 1 ? ' page' : ' pages')) + '</i><em>' + IC_GO + '</em></span></button>';
   });
   return h + '</div>';
 }
@@ -2891,9 +3356,10 @@ function markNav(id){ qa('nav a[data-m]').forEach(function(a){ a.classList.toggl
 function popWin(){ var w = $('win'); if (!w) return; w.classList.remove('pop'); void w.offsetWidth; w.classList.add('pop'); }
 function winHead(id, s){
   var hd = $('modHead'); if (!hd) return;
+  hd.setAttribute('data-mod', id || 'home'); $('win').setAttribute('data-mod', id || 'home');
   if (!id || id === 'home'){
-    hd.className = 'noTabs';
-    hd.innerHTML = '<div class="mhTop"><span class="mhIc" aria-hidden="true">🏠</span><div class="mhTx"><h1>Dashboard</h1><p>Your school at a glance, and quick access to every module</p></div></div>';
+    hd.className = 'noTabs isHome';
+    hd.innerHTML = '<div class="mhTop"><span class="mhIc" aria-hidden="true">' + SMS_IC.home + '</span><div class="mhTx"><h1>Dashboard</h1><p>Your school at a glance, and quick access to every module</p></div></div>';
     S.curTitles = ['Home', 'Dashboard'];
   } else {
     var mod = modById(id), list = modScreens(mod), cur = navItem(s);
@@ -2914,7 +3380,7 @@ go = function(s){
   if (id !== 'home') (S.modTab = S.modTab || {})[id] = s;
   winHead(id, s);
   baseGo(s);
-  markNav(id);
+  markNav(s === 'activity' ? 'activity' : id);
 };
 function openModule(id){
   var mod = modById(id); if (!mod) return;
@@ -2922,7 +3388,7 @@ function openModule(id){
   $('nav').classList.remove('open');
   if (!list.length){
     S.screen = 'mod_' + id; winHead(id, null);
-    main('<div class="card offCard"><div class="modIc" aria-hidden="true">' + mod[1] + '</div><h2>' + e(mod[2]) + ' is turned off</h2><p class="mute">Turn it on in Settings & Switches when your school needs it. Nothing is lost while it is off.</p>' +
+    main('<div class="card offCard" data-mod="' + id + '"><div class="modIc" aria-hidden="true">' + mod[1] + '</div><h2>' + e(mod[2]) + ' is turned off</h2><p class="mute">Turn it on in Settings & Switches when your school needs it. Nothing is lost while it is off.</p>' +
       (S.boot.me.isHM ? '<div class="btns" style="justify-content:center"><button class="btn" onclick="go(\'switches\')">Open Settings & Switches</button></div>' : '') + '</div>');
     return;
   }
@@ -2939,37 +3405,179 @@ var baseMain2 = main; main = function(h){
     if (t.some(function(y){ return y && (x === y || x.slice(-y.length - 3) === ' · ' + y); })) f.classList.add('dup');
   }
 };
+function initial(nm){ return String(nm || '?').trim().charAt(0).toUpperCase() || '?'; }
 function buildShell(){
   var b = S.boot, m = b.me, sch = b.school || {};
-  document.body.className = 'in';
+  modLabels();
+  document.body.className = 'in' + (navMinOn() ? ' navMin' : '');
   $('hdrTitle').textContent = sch.name || ('UDISE ' + sch.udise);
   $('hdrSub').textContent = 'UDISE ' + (sch.udise || '') + (sch.year ? ' · Academic year ' + sch.year : '');
   var nm = String(m.name || b.email || '?');
-  $('hdrUser').innerHTML = '<span class="who"><b>' + e(nm) + '</b><small>' + e(roleName(m)) + '</small></span><span class="av" aria-hidden="true">' + e(nm.trim().charAt(0).toUpperCase()) + '</span>' +
-    '<button type="button" class="btn g sm" onclick="signOut()">Sign out</button>';
-  var h = '<a data-m="home" onclick="go(\'home\')"><span class="ic" aria-hidden="true">🏠</span><span class="nm">Dashboard</span></a><div class="grp">Modules</div>';
+  $('hdrUser').innerHTML = '<button type="button" class="who" title="My profile" onclick="myProfile()"><b>' + e(nm) + '</b><small>' + e(roleName(m)) + '</small></button>' +
+    '<button type="button" class="av" title="My profile" aria-label="My profile" onclick="myProfile()">' + e(initial(nm)) + '</button>';
+  var h = '<div class="navTop"><label class="navSearch">' + SMS_IC.search + '<input id="navQ" type="search" autocomplete="off" placeholder="Search" aria-label="Search modules and screens" oninput="navSearch()" onkeydown="navKey(event)"><kbd aria-hidden="true">/</kbd></label>' +
+    '<button type="button" class="navMinBtn" title="Collapse or expand the sidebar" aria-label="Collapse or expand the sidebar" onclick="navCollapse()">' + SMS_IC.side + '</button></div>' +
+    '<div id="navFound" hidden></div><div id="navList">' +
+    '<a data-m="home" title="Dashboard" onclick="go(\'home\')"><span class="ic" aria-hidden="true">' + SMS_IC.home + '</span><span class="nm">Dashboard</span></a>' +
+    (m.isHM ? '<a data-m="activity" title="What each teacher did, newest first" onclick="go(\'activity\')"><span class="ic" aria-hidden="true">' + SMS_IC.pulse + '</span><span class="nm">Staff activity</span></a>' : '') +
+    '<div class="grp">Modules</div>';
   MODULES.forEach(function(mod){
     if (!modVisible(mod)) return;
     var off = !modScreens(mod).length;
-    h += '<a data-m="' + mod[0] + '" title="' + e(mod[3]) + '" onclick="openModule(\'' + mod[0] + '\')"><span class="ic" aria-hidden="true">' + mod[1] + '</span><span class="nm">' + e(mod[2]) + '</span>' + (off ? '<span class="tag">Off</span>' : '') + '</a>';
+    h += '<a data-m="' + mod[0] + '" title="' + e(mod[2] + ' – ' + mod[3]) + '" onclick="openModule(\'' + mod[0] + '\')"><span class="ic" aria-hidden="true">' + mod[1] + '</span><span class="nm">' + e(mod[2]) + '</span>' + (off ? '<span class="tag">Off</span>' : '') + '</a>';
   });
-  h += '<div class="grp">Account</div>' +
-    '<a onclick="signOut()"><span class="ic" aria-hidden="true">⎋</span><span class="nm">Sign out</span></a><div class="ver">' + e(b.version || '') + '</div>';
+  h += '</div><div class="navFoot">' +
+    '<a title="Help and keyboard shortcuts" onclick="helpBox()"><span class="ic" aria-hidden="true">' + SMS_IC.help + '</span><span class="nm">Help &amp; shortcuts</span></a>' +
+    '<a title="Sign out" onclick="signOut()"><span class="ic" aria-hidden="true">' + SMS_IC.out + '</span><span class="nm">Sign out</span></a>' +
+    '<button type="button" class="navMe" title="My profile" onclick="myProfile()"><span class="av" aria-hidden="true">' + e(initial(nm)) + '</span><span class="nm"><b>' + e(nm) + '</b><small>' + e(roleName(m)) + '</small></span></button>' +
+    '<div class="ver">' + e(b.version || '') + '</div></div>';
   $('nav').innerHTML = h;
 }
+
+/* ---------- sidebar: search, collapse, keyboard ---------- */
+function navMinOn(){ try { return localStorage.getItem('smsNavMin') === '1'; } catch (x) { return false; } }
+function navCollapse(){
+  var on = !document.body.classList.contains('navMin');
+  document.body.classList.toggle('navMin', on);
+  try { localStorage.setItem('smsNavMin', on ? '1' : '0'); } catch (x) {}
+  if (on) navClear();
+}
+// every screen the signed-in person can open: [label, module name, screen id, module id]
+function navItems(){
+  var out = [['Dashboard', '', 'home', 'home']];
+  MODULES.forEach(function(mod){ modScreens(mod).forEach(function(n){ out.push([n[2], mod[2], n[1], mod[0]]); }); });
+  return out;
+}
+function navSearch(){
+  var q = val('navQ').toLowerCase(), box = $('navFound'), list = $('navList');
+  if (!q){ box.hidden = true; box.innerHTML = ''; list.hidden = false; return; }
+  var hits = navItems().filter(function(x){ return (x[0] + ' ' + x[1]).toLowerCase().indexOf(q) >= 0; }).slice(0, 9);
+  S.navHits = hits;
+  box.innerHTML = hits.length ? hits.map(function(x, i){ return '<a class="' + (i ? '' : 'first') + '" onclick="navPick(' + i + ')"><span class="nm"><b>' + e(x[0]) + '</b>' + (x[1] && x[1] !== x[0] ? '<small>' + e(x[1]) + '</small>' : '') + '</span></a>'; }).join('')
+    : '<p class="mute" style="padding:8px 12px">Nothing found for “' + e(val('navQ')) + '”.</p>';
+  box.hidden = false; list.hidden = true;
+}
+function navClear(){ var q = $('navQ'); if (q){ q.value = ''; navSearch(); } }
+function navPick(i){ var x = (S.navHits || [])[i]; if (!x) return; navClear(); try { $('navQ').blur(); } catch (y) {} go(x[2]); }
+function navKey(ev){ if (ev.key === 'Enter'){ ev.preventDefault(); navPick(0); } else if (ev.key === 'Escape'){ navClear(); ev.target.blur(); } }
+document.addEventListener('keydown', function(ev){
+  if (!S.boot || S.boot.state !== 'ok') return;
+  var t = ev.target, typing = t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
+  if (ev.key === 'Escape' && $('modal').style.display === 'flex' && $('modalBox').getAttribute('data-esc') === '1'){ closeModal(); return; }
+  if ((ev.key === '/' && !typing) || ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k')){
+    ev.preventDefault();
+    if (document.body.classList.contains('navMin')) navCollapse();
+    if (window.innerWidth <= 860) $('nav').classList.add('open');
+    var q = $('navQ'); if (q){ q.focus(); q.select(); }
+  }
+});
+// a box that is only read (profile, help) closes with Esc or a tap outside; forms do not, so typed work is not lost
+function infoBox(html){ openModal(html); $('modalBox').setAttribute('data-esc', '1'); }
+var baseClose3 = closeModal; closeModal = function(){ $('modalBox').removeAttribute('data-esc'); baseClose3(); };
+$('modal').addEventListener('mousedown', function(ev){ if (ev.target === $('modal') && $('modalBox').getAttribute('data-esc') === '1') closeModal(); });
+
+/* ---------- my profile (under the profile picture) ---------- */
+function myProfile(){
+  $('nav').classList.remove('open');
+  call('myProfile').then(function(d){
+    var h = '<div class="pf"><div class="pfTop"><span class="pfAv" aria-hidden="true">' + e(initial(d.name)) + '</span><div class="pfId"><h2>' + e(d.name) + '</h2>' +
+      '<p><span class="pill">' + e(d.role) + '</span> <span class="mute">' + e(d.email) + '</span></p></div>' +
+      '<button type="button" class="mhX" aria-label="Close" title="Close" onclick="closeModal()">✕</button></div>' +
+      '<p class="mute pfNote">' + d.filled + ' of ' + d.total + ' details are filled in.' + (d.updated ? ' Last updated ' + e(d.updated) + '.' : '') +
+      (d.isHM ? '' : ' These are the details your Head Master has recorded. To correct anything, tell your Head Master.') + '</p>';
+    d.groups.forEach(function(g){
+      h += '<section class="pfG"><h3>' + e(g.title) + '</h3>' + (g.note ? '<p class="mute small">' + e(g.note) + '</p>' : '') + '<dl>' +
+        g.rows.map(function(r){ return '<div><dt>' + e(r[0]) + '</dt><dd' + (r[1] ? '' : ' class="none"') + '>' + (r[1] ? e(r[1]) : 'Not filled in') + '</dd></div>'; }).join('') + '</dl></section>';
+    });
+    h += '<div class="btns">' + (d.isHM && d.staffId && window.openProfile ? '<button class="btn" onclick="closeModal();openProfile(\'' + e(d.staffId) + '\')">Edit my details</button>' : '') +
+      (d.isHM ? '<button class="btn g" onclick="closeModal();handoverBox()">Change Head Master Gmail</button>' : '') +
+      '<button class="btn g" onclick="closeModal()">Close</button><button class="btn d" onclick="closeModal();signOut()">Sign out</button></div></div>';
+    infoBox(h);
+  }).catch(fail);
+}
+/* ---------- hand the school over to another Gmail (a new Head Master, or the school's official Gmail) ---------- */
+function handoverBox(){
+  var me = S.boot.email;
+  openModal('<div class="pf"><h2>Change Head Master Gmail</h2>' +
+    '<p class="mute">Now: <b>' + e(me) + '</b>. After this, the Gmail you type below is the Head Master of this school.</p>' +
+    '<div class="row"><label style="flex:1 1 260px">New Head Master Gmail<input id="hoA" type="email" autocomplete="off" placeholder="name@gmail.com"></label>' +
+    '<label style="flex:1 1 260px">Type it again<input id="hoB" type="email" autocomplete="off" placeholder="name@gmail.com"></label></div>' +
+    '<section class="pfG"><h3>What happens</h3><dl>' +
+    '<div><dt>New Gmail</dt><dd>Becomes the Head Master, with all the modules. The first time, Google asks it once to select the file “SMS Data”, and once more “SMS Private” when private details are opened.</dd></div>' +
+    '<div><dt>This Gmail (' + e(me) + ')</dt><dd>Is signed out and cannot open the school on this website any more.</dd></div>' +
+    '<div><dt>The school’s files</dt><dd>Stay where they are, in the Google Drive of ' + e(me) + ', shared with the new Gmail. Do not delete that Google account or the two files. To move them, use Share → Transfer ownership in Google Drive.</dd></div>' +
+    '<div><dt>Teachers</dt><dd>Nothing changes for them.</dd></div></dl></section>' +
+    '<div id="hoErr" class="msg err" role="alert" style="margin-top:14px"></div>' +
+    '<div class="btns"><button class="btn" id="hoGo" onclick="handoverGo()">Hand over the school</button><button class="btn g" onclick="closeModal()">Cancel</button></div></div>');
+  $('hoErr').style.display = 'none';
+}
+function handoverGo(){
+  var a = val('hoA').toLowerCase(), b = val('hoB').toLowerCase(), err = function(m){ var x = $('hoErr'); x.textContent = m; x.style.display = ''; };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a)) return err('Type the new Gmail address in full, for example name@gmail.com.');
+  if (a !== b) return err('The two boxes are not the same. Type the new Gmail again.');
+  if (a === String(S.boot.email || '').toLowerCase()) return err('That is the Gmail you are signed in with now.');
+  $('hoGo').disabled = true;
+  call('hmHandover', { newEmail: a }).then(function(){
+    openModal('<div class="pf"><h2>Done</h2><p><b>' + e(a) + '</b> is now the Head Master of this school.</p><p class="mute">Sign in with that Gmail. When Google asks, select the file “SMS Data” and press Select.</p><div class="btns"><button class="btn" onclick="closeModal();signOut()">Sign out</button></div></div>');
+  }).catch(function(x){ $('hoGo').disabled = false; err(x && x.message ? x.message : String(x)); });
+}
+function helpBox(){
+  $('nav').classList.remove('open');
+  var m = S.boot.me;
+  infoBox('<div class="pf"><div class="pfTop"><div class="pfId"><h2>Help &amp; shortcuts</h2></div><button type="button" class="mhX" aria-label="Close" title="Close" onclick="closeModal()">✕</button></div>' +
+    '<section class="pfG"><h3>Finding things</h3><dl><div><dt>Search any screen</dt><dd>Press <kbd>/</kbd> or <kbd>Ctrl</kbd> + <kbd>K</kbd>, type a few letters, press <kbd>Enter</kbd></dd></div>' +
+    '<div><dt>Sidebar</dt><dd>The button beside Search makes it narrow or wide</dd></div><div><dt>Your details</dt><dd>Click your name or the round letter at the top right</dd></div>' +
+    '<div><dt>Close a box</dt><dd><kbd>Esc</kbd> closes boxes that are only for reading</dd></div></dl></section>' +
+    '<section class="pfG"><h3>Saving</h3><dl><div><dt>Where the data is</dt><dd>In the Head Master’s own Google Drive, in the file “SMS Data – your school”</dd></div>' +
+    '<div><dt>When it is saved</dt><dd>When “Saved to Google Drive” shows at the bottom of the screen</dd></div><div><dt>Dates</dt><dd>Typed and shown as DD-MM-YYYY</dd></div></dl></section>' +
+    '<section class="pfG"><h3>Signing in</h3><dl><div><dt>Head Master</dt><dd>Sign in with Google. The school’s details are asked only the first time.</dd></div>' +
+    '<div><dt>Teachers</dt><dd>Sign in with the Gmail the Head Master wrote under School &amp; Staff → Staff</dd></div>' +
+    (m.isHM ? '<div><dt>What teachers did</dt><dd>Staff activity, in the sidebar and on the Dashboard</dd></div>' : '') + '</dl></section>' +
+    '<div class="btns"><button class="btn g" onclick="closeModal()">Close</button></div></div>');
+}
+
+/* ---------- staff activity (Head Master) ---------- */
+function actWhen(t){
+  var d = String(t || ''), day = ymdLocal(new Date()), y = new Date(); y.setDate(y.getDate() - 1);
+  return (d.slice(0, 10) === day ? 'Today' : d.slice(0, 10) === ymdLocal(y) ? 'Yesterday' : isoToDmy(d.slice(0, 10))) + ' ' + d.slice(11, 16);
+}
+function actLine(x){
+  var bits = [x.what + (x.about ? ' · ' + x.about : ''), x.cls ? 'Class ' + x.cls : '', x.students > 1 ? x.students + ' students' : (x.names && x.names[0] ? x.names[0] : '')].filter(Boolean);
+  return '<li><span class="av" aria-hidden="true">' + e(initial(x.name)) + '</span><div class="actTx"><b>' + e(x.name) + '</b> <span class="mute">' + e(x.role) + '</span><div>' + e(bits.join(' · ')) + '</div></div><time class="mute">' + e(actWhen(x.time)) + '</time></li>';
+}
+function actList(items, empty){ return items.length ? '<ul class="act">' + items.map(actLine).join('') + '</ul>' : '<p class="mute">' + e(empty) + '</p>'; }
+SCREENS.activity = function(){
+  call('activity', { limit: 120, all: !!S.actAll }).then(function(d){
+    main('<h1>Staff Activity</h1><div class="card"><p class="mute" style="margin-top:0">What each teacher saved, newest first: marks, attendance, student details and phone numbers. To see every single change, or to undo marks and attendance, open Reports &amp; Cards → Changes &amp; Undo.</p>' +
+      '<div class="stats" style="margin:14px 0 6px"><div class="stat"><span class="mute">Pieces of work today</span><b>' + d.today + '</b></div><div class="stat"><span class="mute">Staff active today</span><b>' + d.people + '</b></div></div>' +
+      '<label style="display:flex;flex-direction:row;align-items:center;gap:8px;color:var(--ink);margin-top:12px"><input type="checkbox"' + (S.actAll ? ' checked' : '') + ' onchange="S.actAll=this.checked;SCREENS.activity()"> Also show what I did myself</label></div>' +
+      '<div class="card">' + actList(d.items, 'Nothing yet. When a teacher saves marks, attendance or student details, it appears here.') + '</div>');
+  }).catch(fail);
+};
+// the Dashboard card; while the Dashboard is open the school file is looked at again every minute and a half, so new work appears by itself
+function homeActivity(){
+  var box = $('homeAct'); if (!box || !S.boot.me.isHM) return;
+  SMS_RUN().withSuccessHandler(function(r){
+    var el = $('homeAct'); if (!el || !r || !r.ok) return;
+    el.innerHTML = '<div class="spHead"><h2 style="margin:0">Staff activity ' + (r.data.today ? '<span class="pill ok">' + r.data.today + ' today</span>' : '') + '</h2><button class="btn g sm" onclick="go(\'activity\')">See all</button></div>' +
+      actList(r.data.items, 'Nothing yet. When a teacher saves marks, attendance or student details, it appears here.');
+  }).withFailureHandler(function(){}).api('activity', { limit: 6 });
+}
+setInterval(function(){
+  try { if (document.visibilityState === 'visible' && S.boot && S.boot.state === 'ok' && S.boot.me.isHM && S.screen === 'home' && !busyN && window.SMSG) SMSG.run('api', ['whoami', {}]).catch(function(){}); } catch (x) {}
+}, 90000);
 window.buildShell = buildShell;
 
 /* welcome page: once per visit, and right after the key / UDISE is entered */
 function splash(){
   var b = S.boot; if (!b || b.state !== 'ok' || window.__noSplash) return;
   var k = 'smsWelcomed:' + b.email;
-  var seen = false; try { seen = sessionStorage.getItem(k) === '1'; } catch (x) {}
-  if (seen && !window.SMS_SPLASH_NOW) return;
+  if (!window.SMS_SPLASH_NOW) return;                 // only right after the first-time setup
   window.SMS_SPLASH_NOW = false;
   try { sessionStorage.setItem(k, '1'); } catch (x) {}
   var old = $('smsSplash'); if (old) old.remove();
   var d = document.createElement('div'); d.id = 'smsSplash'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Welcome');
-  d.innerHTML = '<div class="spCard"><div class="spIc" aria-hidden="true">🏫</div><p class="spW">Welcome to</p><h1>' + e(b.school.name || 'your school') + '</h1>' +
+  d.innerHTML = '<div class="spCard"><div class="spIc" aria-hidden="true">' + SMS_IC.mark + '</div><p class="spW">Welcome to</p><h1>' + e(b.school.name || 'your school') + '</h1>' +
     '<p class="spU">UDISE ' + e(b.school.udise) + (b.school.year ? ' · Academic year ' + e(b.school.year) : '') + '</p>' +
     '<p class="spMe">' + e(b.me.name) + ' · ' + e(b.me.isHM ? 'Head Master' : (b.me.ct ? 'Class Teacher ' + b.me.ct : 'Staff')) + '</p>' +
     '<div class="spBar"><i></i></div><button type="button" class="btn" id="spGo">Open my modules</button></div>';
@@ -2978,7 +3586,7 @@ function splash(){
   var t = setTimeout(close, 2600);
   d.querySelector('#spGo').onclick = close;
 }
-afterLogin = function(){ buildShell(); if (S.boot.warn) toast(S.boot.warn); var sc = S.screen || 'home'; if (sc.indexOf('mod_') === 0) openModule(sc.slice(4)); else go(sc); splash(); };
+afterLogin = function(){ S.bootHide = true; try { if (window.SMSG && SMSG.keepCopy) SMSG.keepCopy(true); } catch (x) {} try { localStorage.setItem('smsLastSchool', JSON.stringify({ e: S.boot.email, n: (S.boot.school || {}).name || '' })); } catch (x) {} buildShell(); if (S.boot.warn) toast(S.boot.warn); var sc = S.screen || 'home'; if (sc.indexOf('mod_') === 0) openModule(sc.slice(4)); else go(sc); splash(); };
 
 (function(){
   var st = document.createElement('style');
@@ -3004,5 +3612,8 @@ afterLogin = function(){ buildShell(); if (S.boot.warn) toast(S.boot.warn); var 
 </script>
 
 <script>window.openTool = function (id) { SMS_openTool(id); };</script>
+<!-- the same theme once more, last in the page, so it also comes after the styles the screens add while loading -->
+<link rel="stylesheet" href="sms-theme.css">
+<script src="sms-motion.js" defer></script>
 </body>
 </html>
