@@ -1,9 +1,0 @@
-// Cloudflare settings: the website is plain files, served as they are (no build step).
-// Files listed in .assetsignore (school logic sources, Apps Script files, build scripts) are not published.
-{
-  "name": "smartschoolhub",
-  "compatibility_date": "2026-12-01",
-  "assets": {
-    "directory": "./"
-  }
-}
