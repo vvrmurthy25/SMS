@@ -1423,7 +1423,7 @@ function importStaff_(c, p) {
   const staff = rows_(c.ss, 'Staff');
   const sp = c.isHM ? rows_(priv_(c), 'StaffPrivate') : [];
   const spBy = {}; sp.forEach(r => spBy[r.StaffId] = r);
-  const used = {};
+  const used = {}, held = {};      // held: people a row could not be told apart from; never made inactive by this file
   const plan = [], pre = [];
   input.forEach((x, i) => {
     const name = String(x.Name || '').trim().replace(/\s+/g, ' ');
@@ -1448,9 +1448,18 @@ function importStaff_(c, p) {
     let old = (gm && staff.find(r => String(r.Gmail).toLowerCase() === gm)) ||
       (priv.TreasuryId && staff.find(r => spBy[r.StaffId] && spBy[r.StaffId].TreasuryId === priv.TreasuryId)) ||
       (priv.CFMSId && staff.find(r => spBy[r.StaffId] && spBy[r.StaffId].CFMSId === priv.CFMSId)) ||
-      staff.find(r => staffNameKey_(r.Name) === staffNameKey_(name)) || null;
-    if (old && used[old.StaffId]) old = null;
-    if (old) used[old.StaffId] = 1;
+      null;
+    if (!old) {
+      // by name only when exactly one person of that name fits and no Gmail / ID says it is someone else
+      const pv = r => spBy[r.StaffId] || {};
+      const same = staff.filter(r => staffNameKey_(r.Name) === staffNameKey_(name) &&
+        !(gm && r.Gmail && String(r.Gmail).toLowerCase() !== gm) &&
+        !(priv.TreasuryId && pv(r).TreasuryId && pv(r).TreasuryId !== priv.TreasuryId) && !(priv.CFMSId && pv(r).CFMSId && pv(r).CFMSId !== priv.CFMSId));
+      if (same.length > 1) { same.forEach(r => held[r.StaffId] = 1); res.skipped.push({ row: i + 1, name: name, why: same.length + ' staff members have this name: add the Gmail or Treasury / CFMS ID to tell them apart' }); return; }
+      old = same[0] || null;
+    }
+    if (old && used[old.StaffId]) { res.skipped.push({ row: i + 1, name: name, why: 'the same person is already on row ' + used[old.StaffId] + ' of this file' }); return; }
+    if (old) used[old.StaffId] = i + 1;
     pre.push({ x: x, i: i, name: name, gm: gm, desig: desig, mob: mob, priv: priv, isHMDesig: isHMDesig, old: old });
   });
   // the HM's row (placeholder "Head Master (edit name)") takes the HM in the file, when no other line matched it
@@ -1461,7 +1470,8 @@ function importStaff_(c, p) {
     const action = q.hm ? 'hm' : (old ? 'update' : 'new');
     const isHMRow = old && String(old.Gmail).toLowerCase() === hmMail;
     if (isHMRow && gm && gm !== hmMail) res.warnings.push(name + ' (Head Master): login Gmail kept as ' + hmMail + '; the e-mail in the file was not used');
-    const type = /non/i.test(x.Type || '') || (!x.Type && NON_TEACHING.test(desig)) ? 'Non-teaching' : 'Teaching';
+    const type = (!String(x.Type || '').trim() && !desig && old && old.Type) ? old.Type :
+      (/non/i.test(x.Type || '') || (!x.Type && NON_TEACHING.test(desig)) ? 'Non-teaching' : 'Teaching');
     const subject = String(x.Subject || '').trim() || desigSubject_(desig) || (old ? old.Subject : '');
     const staffRow = Object.assign({}, old ? stripR_(old) : {}, {
       StaffId: old ? old.StaffId : '', Name: name, Gmail: isHMRow ? hmMail : (gm || (old ? old.Gmail : '')), Mobile: /^[6-9]\d{9}$/.test(mob) ? mob : (old ? old.Mobile : ''),
@@ -1476,8 +1486,8 @@ function importStaff_(c, p) {
     if (action === 'new') res.added++; else res.updated++;
   });
   // the file is the complete list: staff not in it go (the HM stays; people with a class or periods are only made inactive)
-  const drop = p.fullList ? staff.filter(r => !used[r.StaffId] && String(r.Gmail).toLowerCase() !== hmMail) : [];
-  drop.forEach(r => { if (r.ClassTeacherOf || r.Teaches || (r.Gmail && r.Active !== 'No' && (r.Type !== 'Non-teaching' || r.Roles))) res.inactive++; else res.removed++; });
+  const drop = p.fullList ? staff.filter(r => !used[r.StaffId] && !held[r.StaffId] && String(r.Gmail).toLowerCase() !== hmMail) : [];
+  drop.forEach(r => { if (r.Active !== 'No') res.inactive++; });     // never deleted: only made inactive, so nothing is lost
   if (!p.commit) return res;
   plan.forEach(pl => {
     try {
@@ -1492,7 +1502,7 @@ function importStaff_(c, p) {
       const sh = sheet_(c.ss, 'Staff');
       const rows = table_(sh).rows.map(stripR_);
       const goIds = {}, offIds = {};
-      drop.forEach(r => { if (r.ClassTeacherOf || r.Teaches || (r.Gmail && r.Active !== 'No' && (r.Type !== 'Non-teaching' || r.Roles))) offIds[r.StaffId] = 1; else goIds[r.StaffId] = 1; });
+      drop.forEach(r => { offIds[r.StaffId] = 1; });
       const keep = rows.filter(r => !goIds[r.StaffId]);
       keep.forEach(r => { if (offIds[r.StaffId]) r.Active = 'No'; });
       writeAll_(sh, DATA_SCHEMA.Staff, keep);
@@ -1502,7 +1512,7 @@ function importStaff_(c, p) {
       }
       const fsh = c.ss.getSheetByName('StaffProfile');
       if (fsh) writeAll_(fsh, DATA_SCHEMA.StaffProfile, table_(fsh).rows.map(stripR_).filter(r => !goIds[r.StaffId]));
-      logChanges_(c, [{ area: 'staff', ref: 'upload', field: 'Removed (not in the staff list file)', old: Object.keys(goIds).length + '', nw: '' }]);
+      logChanges_(c, [{ area: 'staff', ref: 'upload', field: 'Made inactive (not in the staff list file)', old: Object.keys(offIds).length + '', nw: '' }]);
     });
   }
   logChanges_(c, [{ area: 'import', ref: 'staff', field: 'Staff list upload', old: '', nw: res.added + ' added, ' + res.updated + ' updated' }]);

@@ -1227,7 +1227,7 @@ function importSheet(sheet){
   }
   if (t === 'students') h += '<label style="display:flex;flex-direction:row;align-items:center;gap:8px;color:var(--ink);margin-top:10px"><input type="checkbox" id="iAddSec" checked style="width:auto"> Add class sections from this file to Setup if they are missing (for example 6-A, 6-B)</label>' +
       '<label style="display:flex;flex-direction:row;align-items:center;gap:8px;color:var(--ink);margin-top:6px"><input type="checkbox" id="iRolls" checked style="width:auto"> Give roll numbers (alphabetical, in each section) to students who have none</label>';
-  if (t === 'staff') h += '<label style="display:flex;flex-direction:row;align-items:flex-start;gap:8px;color:var(--ink);margin-top:10px"><input type="checkbox" id="iFull" style="width:auto;margin-top:3px"> <span><b>This file is the complete staff list</b> — remove staff who are not in it (wrong rows from an earlier upload). The Head Master stays; anyone with a class or timetable is only made inactive.</span></label>';
+  if (t === 'staff') h += '<label style="display:flex;flex-direction:row;align-items:flex-start;gap:8px;color:var(--ink);margin-top:10px"><input type="checkbox" id="iFull" style="width:auto;margin-top:3px"> <span><b>This file is the complete staff list</b> — staff who are not in it are made inactive (they can no longer sign in). Nobody is deleted and nothing they entered is lost; the Head Master stays. To bring someone back, set them Active again in Staff.</span></label>';
   h += '<div class="btns"><button class="btn" onclick="importRun(false)">Preview</button></div></div><div id="iRes"></div>';
   $('iArea').innerHTML = h;
 }
