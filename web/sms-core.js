@@ -3931,6 +3931,31 @@ function overwriteCopy_(src, dest) {
   src.getSheets().forEach(s => { const n = s.copyTo(dest); n.setName(s.getName()); });
   dest.deleteSheet(tmp);
 }
+/* Daily backup: seven copies, one for each day of the week, written over the week after (no pile-up).
+ * Made beside the work when the Head Master first opens the school on a day. The copies are in the Head Master's
+ * Drive only: they are not shared with the staff, so nothing a teacher does in the school file can touch them. */
+const DAY3_ = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function dailyBackupRun() {
+  const up = PropertiesService.getUserProperties();
+  const id = up.getProperty('DB_ID');
+  if (!id) return { done: false };
+  const ss = SpreadsheetApp.openById(id);
+  const st = readSettings_(ss);
+  if (String(st.HMEmail || '').toLowerCase() !== me_()) return { done: false };        // the Head Master's copies only
+  const today = nowStr_().slice(0, 10);
+  const all = rows_(ss, 'Backups');
+  if (all.some(b => b.Kind === 'Daily' && String(b.Time).slice(0, 10) === today)) return { done: false, dataId: id };
+  const pv = SpreadsheetApp.openById(st.PrivateId);
+  const slot = DAY3_[new Date().getDay()];
+  const prev = all.filter(b => b.Kind === 'Daily' && b.Slot === slot).pop();
+  let d = null, p = null;
+  if (prev) { try { d = SpreadsheetApp.openById(prev.DataId); p = SpreadsheetApp.openById(prev.PrivId); } catch (e) { d = p = null; } }
+  const nm = (st.SchoolName || st.UDISE) + ' (daily ' + slot + ')';
+  if (d && p) { overwriteCopy_(ss, d); overwriteCopy_(pv, p); }
+  else { d = ss.copy('SMS Backup – Data – ' + nm); p = pv.copy('SMS Backup – Private – ' + nm); }
+  append_(sheet_(ss, 'Backups'), DATA_SCHEMA.Backups, [{ Time: nowStr_(), Kind: 'Daily', Slot: slot, DataId: d.getId(), PrivId: p.getId(), By: 'daily' }]);
+  return { done: true, dataId: id };
+}
 function weeklyBackupRun() {
   const up = PropertiesService.getUserProperties();
   const id = up.getProperty('DB_ID');
@@ -4742,5 +4767,5 @@ function toolBook_(c) {
   return { tabs: tabs };
 }
 
-  return { api: api, toolPage_: toolPage_, weeklyBackupRun: weeklyBackupRun, sheetOrder: Object.keys(DATA_SCHEMA).concat(Object.keys(PRIV_SCHEMA)) };
+  return { api: api, toolPage_: toolPage_, weeklyBackupRun: weeklyBackupRun, dailyBackupRun: dailyBackupRun, sheetOrder: Object.keys(DATA_SCHEMA).concat(Object.keys(PRIV_SCHEMA)) };
 };

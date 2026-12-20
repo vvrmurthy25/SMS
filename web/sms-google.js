@@ -867,9 +867,31 @@ window.SMS_SHA256 = sha256Bytes;
         return accessScreen(id).then(function () { callApi.picking = false; L.noAccess = null; return callApi(action, payload); },
           function () { callApi.picking = false; return r; });
       }
-      if (action === 'boot' && r && r.ok && r.data && r.data.state === 'ok' && r.data.me && r.data.me.isHM) { setTimeout(weeklyIfDue, 4000); hmSignInNote(r.data); }
+      if (action === 'boot' && r && r.ok && r.data && r.data.state === 'ok' && r.data.me && r.data.me.isHM) { setTimeout(weeklyIfDue, 4000); setTimeout(dailyIfDue, 9000); hmSignInNote(r.data); }
       return r;
     });
+  }
+  /* Once a day, beside the work, for the Head Master: the day's backup copy, and a Google "warning" on every sheet of
+   * the school file, so that anyone who opens the file itself and starts to change it is told to use the site.
+   * (A warning, not a lock: the site saves with each teacher's own Google access, so the file must stay editable.) */
+  function dailyIfDue() {
+    var day = new Date().toISOString().slice(0, 10);
+    if (lsGet(lsKey('dailyLast')) === day) return;
+    run('dailyBackupRun', []).then(function (r) {
+      lsSet(lsKey('dailyLast'), day);
+      if (r && r.dataId) warnSheets(r.dataId);
+    }, function () { });
+  }
+  function warnSheets(id) {
+    api('GET', SHEETS + '/' + encodeURIComponent(id) + '?fields=sheets(properties(sheetId,title),protectedRanges(protectedRangeId))').then(function (d) {
+      var reqs = [];
+      ((d && d.sheets) || []).forEach(function (s) {
+        if (s.protectedRanges && s.protectedRanges.length) return;
+        reqs.push({ addProtectedRange: { protectedRange: { range: { sheetId: s.properties.sheetId }, warningOnly: true,
+          description: 'School Management System: change this data in the site, not here. Rows deleted here cannot be put back by the site.' } } });
+      });
+      if (reqs.length) return api('POST', SHEETS + '/' + encodeURIComponent(id) + ':batchUpdate', { requests: reqs });
+    }).catch(function () { /* never in the way of the work */ });
   }
   function weeklyIfDue() {
     var t = triggers().filter(function (x) { return x.fn === 'weeklyBackupRun'; })[0]; if (!t) return;
