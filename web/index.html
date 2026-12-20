@@ -2340,6 +2340,29 @@ window.swSave = function(){
   call('switchesSave', { sw: sw, photoConsent: $('swPc').checked, lang: val('swL'), loanDays: val('swD') }).then(function(r){ toast(r.note || 'Saved'); S.screen = 'switches'; start(); }).catch(fail);
 };
 
+/* ---------- bring sheets back from a backup copy ---------- */
+function backupRestore(id){
+  toast('Reading the backup…');
+  call('backupSheets', { dataId: id }).then(function(d){
+    S.bkRestore = id;
+    var rows = d.sheets.map(function(x){
+      var less = x.missing || x.now < x.backup;
+      return '<tr><td><input type="checkbox" class="bkS" value="' + e(x.name) + '"' + (less ? ' checked' : '') + ' style="width:auto"></td><td>' + e(x.name) + '</td><td>' + x.backup + '</td><td>' + (x.missing ? '<span class="pill bad">sheet missing</span>' : x.now + (less ? ' <span class="pill warn">fewer now</span>' : '')) + '</td></tr>';
+    }).join('');
+    openModal('<h2>Restore from backup</h2><p class="mute">Backup of <b>' + e(d.time) + '</b> (' + e(d.kind) + '). Tick the sheets to bring back. A ticked sheet becomes exactly as it was in the backup: anything saved in that sheet after the backup is lost. Sheets with fewer rows now than in the backup are ticked for you. A fresh backup of today is made first.</p>' +
+      '<div class="tbl" style="max-height:50vh;overflow:auto"><table><tr><th></th><th>Sheet</th><th>Rows in backup</th><th>Rows now</th></tr>' + rows + '</table></div>' +
+      '<div class="btns"><button class="btn d" id="bkGo" onclick="backupRestoreGo()">Restore the ticked sheets</button><button class="btn g" onclick="closeModal()">Cancel</button></div>');
+  }).catch(fail);
+}
+function backupRestoreGo(){
+  var list = Array.prototype.filter.call(document.querySelectorAll('.bkS'), function(x){ return x.checked; }).map(function(x){ return x.value; });
+  if (!list.length){ toast('Tick at least one sheet.', true); return; }
+  if (!confirm('Restore ' + list.length + ' sheet' + (list.length === 1 ? '' : 's') + ' from the backup?\n\n' + list.join(', ') + '\n\nWhat was saved in ' + (list.length === 1 ? 'it' : 'them') + ' after the backup will be replaced.')) return;
+  var b = $('bkGo'); if (b) b.disabled = true;
+  call('backupRestore', { dataId: S.bkRestore, sheets: list }).then(function(r){ closeModal(); toast('Restored: ' + r.sheets.length + ' sheet' + (r.sheets.length === 1 ? '' : 's')); S.screen = 'yearend'; start(); })
+    .catch(function(x){ if (b) b.disabled = false; fail(x); });
+}
+window.backupRestore = backupRestore; window.backupRestoreGo = backupRestoreGo;
 /* =====================================================================
  * BACKUP & YEAR END
  * ===================================================================== */
@@ -2347,7 +2370,7 @@ SCREENS.yearend = function(){
   call('backupsList').then(function(b){
     var h = '<h1>Backup & Year End</h1><div class="card"><h2>Backup</h2><p class="mute">A backup is a full copy of the Data and Private files in your own Drive (not shared with staff). A daily backup is made by itself on each day you open the school: 7 copies, one for each day of the week, reused the week after. Weekly backup keeps 4 more copies and reuses them (no pile-up).</p><div class="btns"><button class="btn" onclick="call(\'backupNow\').then(function(){toast(\'Backup made\');SCREENS.yearend()}).catch(fail)">Backup now</button>' +
       '<button class="btn g" onclick="call(\'backupWeekly\',{on:' + (!b.weekly) + '}).then(function(){toast(\'Done\');SCREENS.yearend()}).catch(fail)">' + (b.weekly ? 'Turn OFF weekly backup' : 'Turn ON weekly backup (Sundays)') + '</button><button class="btn g" onclick="exportAll()">Download all data (Excel)</button></div>' +
-      (b.backups.length ? '<div class="tbl" style="margin-top:10px"><table><tr><th>Time</th><th>Kind</th><th>Files</th></tr>' + b.backups.map(function(x){ return '<tr><td>' + e(x.Time) + '</td><td>' + e(x.Kind) + (x.Slot ? ' ' + e(x.Slot) : '') + '</td><td><a target="_blank" href="https://docs.google.com/spreadsheets/d/' + e(x.DataId) + '/edit">Data</a> · <a target="_blank" href="https://docs.google.com/spreadsheets/d/' + e(x.PrivId) + '/edit">Private</a></td></tr>'; }).join('') + '</table></div>' : '<p class="mute">No backups yet.</p>') + '</div>';
+      (b.backups.length ? '<div class="tbl" style="margin-top:10px"><table><tr><th>Time</th><th>Kind</th><th>Files</th><th></th></tr>' + b.backups.filter(function(x, i, a){ return a.findIndex(function(y){ return y.DataId === x.DataId; }) === i; }).map(function(x){ return '<tr><td>' + e(x.Time) + '</td><td>' + e(x.Kind) + (x.Slot ? ' ' + e(x.Slot) : '') + '</td><td><a target="_blank" href="https://docs.google.com/spreadsheets/d/' + e(x.DataId) + '/edit">Data</a> · <a target="_blank" href="https://docs.google.com/spreadsheets/d/' + e(x.PrivId) + '/edit">Private</a></td><td><button class="btn sm g" onclick="backupRestore(\'' + e(x.DataId) + '\')">Restore…</button></td></tr>'; }).join('') + '</table></div>' : '<p class="mute">No backups yet.</p>') + '</div>';
     h += '<div class="card"><h2>End of the year</h2><ol><li>Backup now (above).</li><li><b>Promote students</b>: everyone is "Promoted" unless you tick "Not promoted". Top class becomes "Passed".</li><li><b>Start the new academic year</b>: clears marks, attendance, calendar and notices (they stay in the backup). Students, staff, fees and library stay.</li></ol><div class="btns"><button class="btn" onclick="promoteScreen()">Promote students</button><button class="btn d" onclick="newYearForm()">Start new academic year</button></div></div>';
     main(h);
   }).catch(fail);

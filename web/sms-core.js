@@ -3916,6 +3916,40 @@ function backupsList_(c) {
   const up = PropertiesService.getUserProperties();
   return { backups: rows_(c.ss, 'Backups').map(stripR_).sort((a, b) => a.Time < b.Time ? 1 : -1).slice(0, 30), weekly: !!up.getProperty('WEEKLY_TRIGGER') };
 }
+/* Restore from a backup copy: the Head Master picks which sheets (tabs) to bring back from one of the school's own
+ * backup files. Only the school data file is written; a fresh backup is made first, so a restore can itself be undone.
+ * The backup list, the change log and the upload-undo copies are never restored over. */
+const NO_RESTORE_ = /^(Backups|Changes|UndoInfo|Settings)$|^Undo_|^tmp_/;
+function backupFile_(c, id) {
+  const b = rows_(c.ss, 'Backups').find(r => r.DataId === String(id)) || fail_('This is not one of the school’s backups.');
+  return { row: b, ss: SpreadsheetApp.openById(b.DataId) };
+}
+function backupSheets_(c, p) {
+  const bk = backupFile_(c, p.dataId);
+  const last = rows_(c.ss, 'Backups').filter(r => r.DataId === bk.row.DataId).pop();
+  const list = bk.ss.getSheets().map(s => s.getName()).filter(n => !NO_RESTORE_.test(n)).map(n => {
+    const cur = c.ss.getSheetByName(n);
+    return { name: n, backup: table_(bk.ss.getSheetByName(n)).rows.length, now: cur ? table_(cur).rows.length : 0, missing: !cur };
+  });
+  return { time: last.Time, kind: last.Kind + (last.Slot ? ' ' + last.Slot : ''), sheets: list };
+}
+function backupRestore_(c, p) {
+  const bk = backupFile_(c, p.dataId);
+  const want = (Array.isArray(p.sheets) ? p.sheets : []).map(String).filter(n => !NO_RESTORE_.test(n));
+  if (!want.length) fail_('Tick at least one sheet to restore.');
+  const safety = backupNow_(c);                 // how things are right now, kept first
+  return withLock_(() => {
+    const done = [];
+    want.forEach(n => {
+      const src = bk.ss.getSheetByName(n); if (!src) return;
+      const dst = c.ss.getSheetByName(n) || c.ss.insertSheet(n);
+      undoCopy_(src, dst);
+      done.push(n);
+    });
+    logChanges_(c, [{ area: 'import', ref: 'restore', field: 'Restored from backup of ' + bk.row.Time, old: '', nw: done.join(', ').slice(0, 300) }]);
+    return { ok: true, sheets: done, safetyUrl: safety.dataUrl };
+  });
+}
 function backupNow_(c) {
   const name = (c.settings.SchoolName || c.udise) + ' ' + nowStr_().slice(0, 16);
   const d = c.ss.copy('SMS Backup – Data – ' + name);
@@ -4604,6 +4638,8 @@ function moduleActions_() { return {
   newYear: { need: P.hm, run: newYear_ },
   backupsList: { need: P.hm, run: backupsList_ },
   backupNow: { need: P.hm, run: backupNow_ },
+  backupSheets: { need: P.hm, run: backupSheets_ },
+  backupRestore: { need: P.hm, run: backupRestore_ },
   backupWeekly: { need: P.hm, run: backupWeekly_ },
   exportAll: { need: P.hm, run: exportAll_ }
 }; }
