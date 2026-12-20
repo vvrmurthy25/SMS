@@ -3020,7 +3020,7 @@ function marksParseSheet(name, aoa){
   if (hr < 0) return null;
   var h0 = aoa[hr] || [], h1 = aoa[hr + 1] || [], h2 = aoa[hr + 2] || [];
   var col = function(re){ var k = -1; h0.forEach(function(x, j){ if (k < 0 && re.test(normH(x))) k = j; }); return k; };
-  var C = { roll: col(/^rollno/), name: col(/studentname|^name/), gender: col(/^gender/), cls: col(/^class$/), sec: col(/^section/), pen: col(/^pen/), father: col(/^father/), mobile: col(/^mobile/) };
+  var C = { roll: col(/^rollno/), name: col(/studentname|^name/), gender: col(/^gender/), cls: col(/^class$/), sec: col(/^section/), pen: col(/^pen/), father: col(/^father/), mobile: col(/^mobile/), adm: col(/^(admissionno|admno|admissionnumber)/), apaar: col(/^apaar/) };
   var width = Math.max(h0.length, h1.length, h2.length);
   // spread merged titles to the right
   var top = [], cur = '';
@@ -3046,7 +3046,7 @@ function marksParseSheet(name, aoa){
   for (i = start; i < aoa.length; i++){
     var row = aoa[i] || [], nm = String(row[C.name] || '').trim();
     if (!nm || /^(total|➜)/i.test(nm)) continue;
-    var st = { name: nm, roll: row[C.roll], gender: row[C.gender], sec: C.sec >= 0 ? row[C.sec] : '', pen: C.pen >= 0 ? row[C.pen] : '', father: C.father >= 0 ? row[C.father] : '', mobile: C.mobile >= 0 ? row[C.mobile] : '', marks: {}, att: {} };
+    var st = { name: nm, roll: row[C.roll], gender: row[C.gender], sec: C.sec >= 0 ? row[C.sec] : '', pen: C.pen >= 0 ? row[C.pen] : '', adm: C.adm >= 0 ? row[C.adm] : '', apaar: C.apaar >= 0 ? row[C.apaar] : '', father: C.father >= 0 ? row[C.father] : '', mobile: C.mobile >= 0 ? row[C.mobile] : '', marks: {}, att: {} };
     exams.forEach(function(e){ var o = {}, any = false; e.cols.forEach(function(cj, k){ var v = String(row[cj] === undefined ? '' : row[cj]).trim(); if (v !== ''){ o[e.subjects[k].label] = v; any = true; } }); if (any) st.marks[e.title] = o; });
     months.forEach(function(mo){ var v = String(row[mo.j] === undefined ? '' : row[mo.j]).trim(); if (v !== '') st.att[mo.month] = v; });
     students.push(st);
@@ -3075,7 +3075,7 @@ function marksRun(commit, target){
       '<div class="tbl"><table><tr><th>Class</th><th>Students</th><th>Sections</th><th>Exams and subjects (max)</th><th>Attendance months</th></tr>' +
       r.classes.map(function(c){ return '<tr><td><b>' + e(c.cls) + '</b></td><td>' + c.matched + ' of ' + c.students + '</td><td>' + e(c.sections) + '</td><td class="small">' + c.exams.map(function(x){ return '<b>' + e(x.code) + '</b>: ' + e(x.subjects.join(', ')); }).join('<br>') + '</td><td>' + c.months + '</td></tr>'; }).join('') + '</table></div>' +
       (r.examsAdded.length ? '<p>' + (commit ? 'Exams added: ' : 'Exams that will be added: ') + r.examsAdded.map(function(x){ return '<span class="pill">' + e(x) + '</span>'; }).join(' ') + ' (dates can be changed in Exams & Max Marks)</p>' : '') +
-      (r.unmatched.length ? '<details style="margin-top:8px"><summary><b>' + r.unmatched.length + '</b> student' + (r.unmatched.length === 1 ? '' : 's') + ' not in the student list (not saved)</summary><div class="small">' + r.unmatched.map(function(u){ return e(u.cls + '-' + u.sec + ' ' + u.name + (u.pen ? ' · PEN ' + u.pen : '')); }).join('<br>') + '</div></details>' : '') +
+      (r.unmatched.length ? '<details style="margin-top:8px"><summary><b>' + r.unmatched.length + '</b> row' + (r.unmatched.length === 1 ? '' : 's') + ' not used (no marks saved for them)</summary><div class="small">' + r.unmatched.map(function(u){ return e(u.cls + (u.sec ? '-' + u.sec : '') + ' ' + u.name + (u.pen ? ' · PEN ' + u.pen : '') + (u.why ? ' — ' + u.why : '')); }).join('<br>') + '</div></details>' : '') +
       (r.warnings.length ? '<details style="margin-top:8px"><summary><b>' + r.warnings.length + '</b> note' + (r.warnings.length === 1 ? '' : 's') + '</summary><div class="small">' + r.warnings.slice(0, 60).map(e).join('<br>') + '</div></details>' : '') +
       '<div class="btns">' + (commit ? '<button class="btn" onclick="go(\'results\')">Open Results</button><button class="btn g" onclick="go(\'tools\')">Reports & Cards</button>' : '<button class="btn" id="mkSave" onclick="marksRun(true)">Save marks' + (r.att ? ' and attendance' : '') + '</button>') + '</div></div>';
     $(target).innerHTML = h; $(target).scrollIntoView({ behavior: 'smooth' });
@@ -3154,7 +3154,7 @@ function marksGenericSheet(sheet){
       if (!c.label && !sample(c.j)) return '';
       var kind = c.id ? c.id : (c.subj ? 'marks' : '');
       return '<tr class="mkRow" data-j="' + c.j + '"><td><b>' + e(c.label || ('Column ' + (c.j + 1))) + '</b></td><td class="small mute">' + e(String(sample(c.j)).slice(0, 30)) + '</td>' +
-        '<td><select class="mkK" onchange="marksGenericKind(this)">' + opt('', '— skip —', kind) + [['name', 'Student name'], ['pen', 'PEN'], ['adm', 'Admission no'], ['roll', 'Roll no'], ['cls', 'Class'], ['sec', 'Section'], ['marks', 'Marks']].map(function(x){ return opt(x[0], x[1], kind); }).join('') + '</select></td>' +
+        '<td><select class="mkK" onchange="marksGenericKind(this)">' + opt('', '— skip —', kind) + [['name', 'Student name'], ['pen', 'PEN'], ['apaar', 'APAAR ID'], ['adm', 'Admission no'], ['roll', 'Roll no'], ['cls', 'Class'], ['sec', 'Section'], ['marks', 'Marks']].map(function(x){ return opt(x[0], x[1], kind); }).join('') + '</select></td>' +
         '<td><select class="mkX"' + (kind === 'marks' ? '' : ' disabled') + '>' + opt('', c.exam ? '' : (sheetExam ? sheetExam + ' (sheet)' : '—'), c.exam) + exams.map(function(x){ return opt(x, x, c.exam); }).join('') + '</select></td>' +
         '<td><select class="mkSb"' + (kind === 'marks' ? '' : ' disabled') + '>' + opt('', '—', c.subj) + subjects.map(function(x){ return opt(x, x, c.subj); }).join('') + '</select></td>' +
         '<td><input class="mkM" inputmode="numeric" maxlength="3" style="width:70px" value="' + e(c.max) + '" placeholder="auto"' + (kind === 'marks' ? '' : ' disabled') + '></td></tr>';
@@ -3177,7 +3177,7 @@ function marksGenericGo(){
   });
   if (bad.length){ toast('Choose the exam and subject for: ' + bad.slice(0, 4).join(', ') + (bad.length > 4 ? ' …' : '') + ' (or set them to skip).', true); return; }
   if (!marks.length){ toast('No marks columns chosen.', true); return; }
-  if (map.name === undefined && map.pen === undefined && map.adm === undefined){ toast('Choose the column with the student name (or PEN / admission no).', true); return; }
+  if (map.name === undefined && map.pen === undefined && map.adm === undefined && map.apaar === undefined){ toast('Choose the column with the student name (or PEN / admission no).', true); return; }
   var useAll = $('mkAll') && $('mkAll').checked, labels = JSON.stringify(mkHeads(g.book.sheets[g.sheet]).labels);
   var list = useAll ? g.sheets.filter(function(n){ return JSON.stringify(mkHeads(g.book.sheets[n]).labels) === labels; }) : [g.sheet];
   var blocks = {}, noClass = 0;
@@ -3188,8 +3188,8 @@ function marksGenericGo(){
       if (!cls){ noClass++; return; }
       var sec = map.sec !== undefined ? String(r[map.sec] || '').trim() : (val('mkS') || fromName.sec || (map.cls !== undefined ? mkClsOf(r[map.cls]).sec : ''));
       var b = blocks[cls] = blocks[cls] || { cls: cls, sheet: n, exams: {}, months: [], students: [] };
-      var st = { name: map.name !== undefined ? r[map.name] : '', pen: map.pen !== undefined ? r[map.pen] : '', adm: map.adm !== undefined ? r[map.adm] : '', roll: map.roll !== undefined ? r[map.roll] : '', sec: sec, marks: {}, att: {} };
-      if (!String(st.name || st.pen || st.adm || '').trim()) return;
+      var st = { name: map.name !== undefined ? r[map.name] : '', pen: map.pen !== undefined ? r[map.pen] : '', apaar: map.apaar !== undefined ? r[map.apaar] : '', adm: map.adm !== undefined ? r[map.adm] : '', roll: map.roll !== undefined ? r[map.roll] : '', sec: sec, marks: {}, att: {} };
+      if (!String(st.name || st.pen || st.adm || st.apaar || '').trim()) return;
       marks.forEach(function(m){
         var ex = m.exam || ex0, v = String(r[m.j] === undefined ? '' : r[m.j]).trim(); if (v === '') return;
         (st.marks[ex] = st.marks[ex] || {})[m.subj] = v;

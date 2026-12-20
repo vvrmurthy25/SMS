@@ -4167,6 +4167,13 @@ function examCode_(title) {
   return m ? m[1].replace(/-/g, '') : '';
 }
 const EXAM_DATES = { FA1: ['2026-08-03', '2026-08-07'], FA2: ['2026-10-05', '2026-10-08'], SA1: ['2026-11-09', '2026-11-20'], FA3: ['2027-01-04', '2027-01-07'], FA4: ['2027-02-08', '2027-02-11'], SA2: ['2027-04-03', '2027-04-17'], PREFINAL: ['2027-02-16', '2027-02-25'] };
+// two names that cannot be the same child: no shared word of 3+ letters (spelling and initials may differ: "K. RAMU" / "KOLLI RAMU")
+function nameClash_(a, b) {
+  const w = x => String(x || '').toUpperCase().replace(/[^A-Z\s]/g, ' ').split(/\s+/).filter(t => t.length >= 3);
+  const A = w(a), B = w(b);
+  if (!A.length || !B.length) return false;
+  return !A.some(t => B.some(u => u === t || (t.length >= 4 && u.length >= 4 && (u.indexOf(t) === 0 || t.indexOf(u) === 0))));
+}
 function marksImport_(c, p) {
   const blocks = Array.isArray(p.classes) ? p.classes : [];
   const months = monthsOfYear_(c.settings);
@@ -4177,6 +4184,7 @@ function marksImport_(c, p) {
   // max marks not in the file: the one already set for that exam, else the usual one
   const maxOf = (code, cls, sb) => { const r = oldMax.find(x => x.ExamId === code && x.Class === cls && x.Subject === sb); return r ? Number(r.Max) : defaultMax_(/^SA|PRE/.test(code) ? 'SA' : 'FA', cls, sb); };
   const plan = { marks: {}, max: {}, examClasses: {}, examTitle: {}, att: [], studentFill: {} };
+  const usedSid = {};          // SID -> the row of this file that already gave its marks
   blocks.forEach(b => {
     const cls = normClass_(b.cls);
     if (!/^(1[0-2]|[1-9])$/.test(cls)) return;
@@ -4202,14 +4210,28 @@ function marksImport_(c, p) {
     sum.months = Object.keys(wd).length;
     (b.students || []).forEach(x => {
       const name = String(x.name || '').trim().toUpperCase().replace(/\s+/g, ' ');
-      if (!name && !x.pen && !x.adm) return;
+      if (!name && !x.pen && !x.adm && !x.apaar) return;
       sum.students++;
       const sec = String(x.sec || '').trim().toUpperCase();
       const pen = String(x.pen || '').replace(/\D/g, '');
       const adm = String(x.adm || '').trim().replace(/\.0+$/, '').toUpperCase();
-      const st = (pen && students.find(r => r.PEN === pen)) || (adm && students.find(r => String(r.AdmNo).toUpperCase() === adm)) ||
-        (name && students.find(r => r.Name === name && r.Class === cls && (!sec || r.Section === sec))) || null;
-      if (!st) { if (res.unmatched.length < 100) res.unmatched.push({ cls: cls, sec: sec, name: name || ('Adm ' + adm), pen: pen }); return; }
+      const apaar = String(x.apaar || '').replace(/\s/g, '').replace(/\.0+$/, '');
+      const miss = why => { if (res.unmatched.length < 300) res.unmatched.push({ cls: cls, sec: sec, name: name || ('Adm ' + adm), pen: pen, why: why }); };
+      // each row is matched to its own student by an ID (PEN, APAAR, admission no) — never by its place in the file.
+      // By name only when exactly one active student of that class (and section) has it and no ID in the row says otherwise.
+      let st = (pen && students.find(r => r.PEN === pen)) || (apaar && students.find(r => r.APAAR === apaar)) ||
+        (adm && students.find(r => String(r.AdmNo || '').toUpperCase() === adm)) || null;
+      if (!st && name) {
+        const same = students.filter(r => r.Name === name && r.Class === cls && (!sec || r.Section === sec) &&
+          !(pen && r.PEN && r.PEN !== pen) && !(apaar && r.APAAR && r.APAAR !== apaar) && !(adm && r.AdmNo && String(r.AdmNo).toUpperCase() !== adm));
+        if (same.length > 1) { miss(same.length + ' students with this name — add PEN or admission no'); return; }
+        st = same[0] || null;
+      }
+      if (!st) { miss('not in the student list (or left / TC)'); return; }
+      if (usedSid[st.SID]) { miss('same student as another row of this file (' + usedSid[st.SID] + ')'); return; }
+      usedSid[st.SID] = name || pen || adm;
+      // found by an ID but the name in the file is clearly another child: do not save, show it
+      if (name && st.Name !== name && nameClash_(name, st.Name)) { usedSid[st.SID] = ''; delete usedSid[st.SID]; miss('the ID belongs to ' + st.Name + ' (' + st.Class + '-' + st.Section + ') — check the PEN / admission no in the file'); return; }
       if (st.Class !== cls) res.warnings.push(name + ': class ' + cls + ' in the marks file, ' + st.Class + '-' + st.Section + ' in the student list (marks saved for ' + st.Class + ')');
       sum.matched++; res.matched++;
       sum.sections[st.Section] = (sum.sections[st.Section] || 0) + 1;
