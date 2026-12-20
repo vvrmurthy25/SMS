@@ -888,12 +888,8 @@ function classTeachersSave_(c, p) {
 }
 // a date in any usual form, past or future (retirement, promotion)
 function dateAny_(v) {
-  const s = String(v || '').trim();
-  if (validDate_(s.slice(0, 10)) && /^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-  const k = s.match(/^(\d{1,3})\s*[-\/.]\s*(\d{1,3})\s*[-\/.]\s*(\d{4})$/);
-  if (!k || Number(k[1]) > 31 || Number(k[2]) > 12) return '';
-  const out = k[3] + '-' + ('0' + Number(k[2])).slice(-2) + '-' + ('0' + Number(k[1])).slice(-2);
-  return validDate_(out) && Number(k[3]) > 1900 && Number(k[3]) < 2100 ? out : '';
+  const out = dateParse_(v);
+  return out && Number(out.slice(0, 4)) > 1900 && Number(out.slice(0, 4)) < 2100 ? out : '';
 }
 // AP: retirement on the last day of the month in which the employee turns 62 (born on the 1st → the month before)
 function retireDate_(dob) {
@@ -1268,6 +1264,7 @@ function cleanId_(v) { const s = String(v || '').trim(); return /^(NA|N\/A|-|0)$
 function udiseVal_(v) { return cleanId_(String(v === undefined || v === null ? '' : v).replace(/^\s*\d+\s*-\s*/, '')); }
 function udiseCat_(v) { const x = udiseVal_(v).toUpperCase(); return ({ GENERAL: 'General', GEN: 'General', OBC: 'OBC', SC: 'SC', ST: 'ST' })[x] || udiseVal_(v); }
 function srcAdd_(cur, keys) { const set = String(cur || '').split(',').filter(Boolean); keys.forEach(k => { if (set.indexOf(k) < 0) set.push(k); }); return set.join(','); }
+const UDISE_STATUS_ = ['SDMSYear', 'Repeater', 'AadhaarStatus', 'MBUStatus', 'APAARStatus'];   // portal statuses: always the latest
 function importStudents_(c, p) {
   const input = p.rows || [];
   if (input.length > 3000) fail_('Too many rows (max 3000).');
@@ -1287,7 +1284,7 @@ function importStudents_(c, p) {
   return withLock_(() => {
     const sh = sheet_(c.ss, 'Students');
     const rows = table_(sh).rows.map(stripR_);
-    const res = { added: 0, updated: 0, skipped: [], unchanged: 0, newSections: {}, sectionsAdded: addSecs.map(x => secKey_(x.cls, x.sec)), rollsGiven: 0, bySection: {} };
+    const res = { added: 0, updated: 0, skipped: [], unchanged: 0, newSections: {}, sectionsAdded: addSecs.map(x => secKey_(x.cls, x.sec)), rollsGiven: 0, bySection: {} , differences: [] };
     const privRows = [];
     const touched = [];
     const used = {};          // SID -> row of this file that already filled it
@@ -1306,10 +1303,12 @@ function importStudents_(c, p) {
         (admNo && rows.find(r => String(r.AdmNo || '').toUpperCase() === admNo)) || null;
       if (!row) {
         const fits = r => !(pen && r.PEN && r.PEN !== pen) && !(apaarOk && r.APAAR && r.APAAR !== apaarOk) && !(admNo && r.AdmNo && String(r.AdmNo).toUpperCase() !== admNo);
-        const same = rows.filter(r => r.Name === name && r.Father === father && r.Class === cls && (r.Status || 'Active') === 'Active' && fits(r));
+        const dob = dateIn_(x.DOB);
+        const same = rows.filter(r => r.Name === name && r.Father === father && r.Class === cls && (r.Status || 'Active') === 'Active' && fits(r) && !(dob && r.DOB && r.DOB !== dob));
         if (same.length > 1) { res.skipped.push({ row: i + 1, name: name, why: same.length + ' students in class ' + cls + ' have this name and father’s name: add PEN or admission no to tell them apart' }); return; }
         row = same[0] || null;
       }
+      if (row && name && row.Name && nameClash_(name, row.Name)) { res.skipped.push({ row: i + 1, name: name, why: 'its PEN / APAAR / admission no belongs to ' + row.Name + ' (' + row.Class + '-' + row.Section + '): check the file' }); return; }
       if (row && used[row.SID]) { res.skipped.push({ row: i + 1, name: name, why: 'the same student is already on row ' + used[row.SID] + ' of this file' }); return; }
       const upd = {
         Name: name, Class: cls, Section: sec, Gender: /^f/i.test(x.Gender) ? 'Female' : (/^m/i.test(x.Gender) ? 'Male' : (/^t/i.test(x.Gender) ? 'Other' : '')),
@@ -1325,8 +1324,15 @@ function importStudents_(c, p) {
         if (typeof admDefaults_ === 'function') admDefaults_(row, c.settings);
         rows.push(row); res.added++;
       } else {
+        // a student already in the list: only the empty details are filled. A detail that is already there is never
+        // overwritten; when the file says something else it is listed for the Head Master to check (Admission form).
         let ch = false;
-        Object.keys(upd).forEach(k => { if (upd[k] && String(row[k] || '') !== upd[k]) { row[k] = upd[k]; ch = true; } });
+        Object.keys(upd).forEach(k => {
+          if (!upd[k]) return;
+          const now = String(row[k] || '');
+          if (!now || (UDISE_STATUS_.indexOf(k) >= 0 && now !== upd[k])) { row[k] = upd[k]; ch = true; }
+          else if (now !== upd[k] && res.differences.length < 300) res.differences.push({ row: i + 1, name: row.Name, sid: row.SID, field: LABELS[k] || k, app: k === 'DOB' || k === 'DOJ' ? dmy_(now) : now, file: k === 'DOB' || k === 'DOJ' ? dmy_(upd[k]) : upd[k] });
+        });
         if (ch) res.updated++; else res.unchanged++;
       }
       used[row.SID] = i + 1;
@@ -1361,7 +1367,7 @@ function importStudents_(c, p) {
         privRows.forEach(o => {
           let r = pr.find(z => z.SID === o.sid);
           if (!r) { r = { SID: o.sid }; pr.push(r); }
-          Object.assign(r, o.pv);
+          Object.keys(o.pv).forEach(k => { if (!String(r[k] || '').trim()) r[k] = o.pv[k]; });     // fill only what is empty
         });
         writeAll_(psh, PRIV_SCHEMA.StudentsPrivate, pr);
       }
@@ -1373,15 +1379,34 @@ function importStudents_(c, p) {
   });
 }
 // accepts DD-MM-YYYY, DD-MM-YYYY, DD/MM/YYYY; rejects impossible years (MIS file has 1906–1915 errors)
-function dateIn_(v) {
-  let s = String(v || '').trim();
+/* Any usual way of writing a date, day first (India): 01.01.2015, 01/01/2015, 01-01-2015, 1/1/2015, 1.1.15, 01-Jan-2015,
+ * 1 January 2015, 2015-01-01, 2015/01/01, an Excel date number (42005), and any of these with a time after it.
+ * Returns YYYY-MM-DD (the app shows it as DD-MM-YYYY), or '' when it is not a real date. */
+const MON3_ = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, SEPT: 9, OCT: 10, NOV: 11, DEC: 12 };
+function dateParse_(v) {
+  let s = String(v === null || v === undefined ? '' : v).trim().replace(/\.$/, '');
   if (!s) return '';
-  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) { const k = s.match(/^(\d{1,3})\s*[-\/.]\s*(\d{1,3})\s*[-\/.]\s*(\d{4})$/); if (k && Number(k[1]) <= 31 && Number(k[2]) <= 12) m = [0, k[3], ('0' + Number(k[2])).slice(-2), ('0' + Number(k[1])).slice(-2)]; }
-  if (!m) return '';
-  const out = m[1] + '-' + m[2] + '-' + m[3];
-  const y = Number(m[1]);
-  if (!validDate_(out) || y < 1950 || y > new Date().getFullYear()) return '';
+  const two = (y) => { y = Number(y); if (y >= 100) return y; const now = new Date().getFullYear() % 100; return y <= now ? 2000 + y : 1900 + y; };
+  const pad = n => ('0' + Number(n)).slice(-2);
+  const mk = (y, m, d) => { const out = y + '-' + pad(m) + '-' + pad(d); return validDate_(out) ? out : ''; };
+  // Excel / Google Sheets date number (1950 .. 2099)
+  if (/^\d{5}(\.\d+)?$/.test(s)) { const n = Math.floor(Number(s)); if (n >= 18264 && n <= 73050) { const d = new Date(Date.UTC(1899, 11, 30) + n * 86400000); return mk(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()); } return ''; }
+  s = s.replace(/[T\s]+\d{1,2}:\d{2}(:\d{2})?(\.\d+)?\s*(AM|PM)?\s*(Z|[+-]\d{2}:?\d{2})?$/i, '').trim();
+  let m = s.match(/^(\d{4})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(\d{1,2})$/);
+  if (m) return mk(m[1], m[2], m[3]);
+  m = s.match(/^(\d{1,2})\s*[-\/.\s]\s*(\d{1,2})\s*[-\/.\s]\s*(\d{2}|\d{4})$/);
+  if (m) return Number(m[2]) <= 12 ? mk(two(m[3]), m[2], m[1]) : '';
+  m = s.match(/^(\d{1,2})(?:st|nd|rd|th)?[\s\-\/.,]*([A-Za-z]{3,9})[\s\-\/.,]*(\d{2}|\d{4})$/);
+  if (m && MON3_[m[2].slice(0, m[2].length === 4 ? 4 : 3).toUpperCase()]) return mk(two(m[3]), MON3_[m[2].slice(0, m[2].length === 4 ? 4 : 3).toUpperCase()], m[1]);
+  m = s.match(/^([A-Za-z]{3,9})[\s\-\/.,]*(\d{1,2})(?:st|nd|rd|th)?[\s,]+(\d{4})$/);
+  if (m && MON3_[m[1].slice(0, 3).toUpperCase()]) return mk(m[3], MON3_[m[1].slice(0, 3).toUpperCase()], m[2]);
+  return '';
+}
+function dateIn_(v) {
+  const out = dateParse_(v);
+  if (!out) return '';
+  const y = Number(out.slice(0, 4));
+  if (y < 1950 || y > new Date().getFullYear()) return '';
   return out;
 }
 
@@ -1418,11 +1443,12 @@ const NON_TEACHING = /(record\s*assistant|junior\s*assistant|senior\s*assistant|
 function staffNameKey_(n) { return String(n || '').toUpperCase().replace(/[^A-Z]/g, ''); }
 function importStaff_(c, p) {
   const input = (p.rows || []).slice(0, 500);
-  const res = { added: 0, updated: 0, skipped: [], warnings: [], removed: 0, inactive: 0, list: [] };
+  const res = { added: 0, updated: 0, skipped: [], warnings: [], removed: 0, inactive: 0, list: [] , differences: [] };
   const hmMail = String(c.settings.HMEmail || c.email || '').toLowerCase();
   const staff = rows_(c.ss, 'Staff');
   const sp = c.isHM ? rows_(priv_(c), 'StaffPrivate') : [];
   const spBy = {}; sp.forEach(r => spBy[r.StaffId] = r);
+  const oldProf = {}; rows_(c.ss, 'StaffProfile').forEach(r => oldProf[r.StaffId] = r);
   const used = {}, held = {};      // held: people a row could not be told apart from; never made inactive by this file
   const plan = [], pre = [];
   input.forEach((x, i) => {
@@ -1473,16 +1499,24 @@ function importStaff_(c, p) {
     const type = (!String(x.Type || '').trim() && !desig && old && old.Type) ? old.Type :
       (/non/i.test(x.Type || '') || (!x.Type && NON_TEACHING.test(desig)) ? 'Non-teaching' : 'Teaching');
     const subject = String(x.Subject || '').trim() || desigSubject_(desig) || (old ? old.Subject : '');
+    // someone already in the list: only empty details are filled; a detail already there is kept, and a different
+    // value in the file is listed for the Head Master (Staff → open the person to change it)
+    const keep = (k, v) => { const now = old ? String(old[k] || '').trim() : ''; if (!now || (k === 'Name' && /edit name/i.test(now))) return v; if (v && String(v) !== now && res.differences.length < 300) res.differences.push({ row: i + 1, name: old.Name, field: LABELS[k] || k, app: now, file: String(v) }); return now; };
     const staffRow = Object.assign({}, old ? stripR_(old) : {}, {
-      StaffId: old ? old.StaffId : '', Name: name, Gmail: isHMRow ? hmMail : (gm || (old ? old.Gmail : '')), Mobile: /^[6-9]\d{9}$/.test(mob) ? mob : (old ? old.Mobile : ''),
-      Designation: desig || (old ? old.Designation : ''), Type: isHMRow ? 'Teaching' : type, Subject: subject, Active: 'Yes'
+      StaffId: old ? old.StaffId : '', Name: keep('Name', name), Gmail: isHMRow ? hmMail : keep('Gmail', gm), Mobile: keep('Mobile', /^[6-9]\d{9}$/.test(mob) ? mob : ''),
+      Designation: keep('Designation', desig), Type: isHMRow ? 'Teaching' : keep('Type', type), Subject: keep('Subject', String(x.Subject || '').trim() || desigSubject_(desig)), Active: 'Yes'
     });
+    if (old) {
+      const op = spBy[old.StaffId] || {};
+      Object.keys(priv).forEach(k => { const now = String(op[k] || '').trim(); if (now) { if (String(priv[k]) !== now && res.differences.length < 300) res.differences.push({ row: i + 1, name: old.Name, field: LABELS[k] || k, app: /^DO/.test(k) ? dmy_(now) : now, file: /^DO/.test(k) ? dmy_(priv[k]) : String(priv[k]) }); delete priv[k]; } });
+    }
     if (mob && !/^[6-9]\d{9}$/.test(mob)) res.warnings.push(name + ': mobile “' + mob + '” is not 10 digits, left out');
     const prof = {};
     PROFILE_KEYS().forEach(k => { if (x[k] !== undefined && x[k] !== null && String(x[k]).trim() !== '') { let v = String(x[k]).trim().replace(/\.0+$/, ''); if (/Date$/.test(k)) { const d = dateAny_(v); if (!d) { res.warnings.push(name + ': ' + (LABELS[k] || k) + ' “' + v + '” is not a date, left out'); return; } v = d; } if (/Phone$/.test(k) || k === 'AltMobile') { v = digits_(v); if (!/^[6-9]\d{9}$/.test(v)) { res.warnings.push(name + ': ' + (LABELS[k] || k) + ' is not 10 digits, left out'); return; } } prof[k] = v; } });
     if (!prof.RetirementDate && priv.DOB) prof.RetirementDate = retireDate_(priv.DOB);
+    if (old) { const opf = oldProf[old.StaffId] || {}; Object.keys(prof).forEach(k => { const now = String(opf[k] || '').trim(); if (now) { if (String(prof[k]) !== now && res.differences.length < 300) res.differences.push({ row: i + 1, name: old.Name, field: LABELS[k] || k, app: /Date$/.test(k) ? dmy_(now) : now, file: /Date$/.test(k) ? dmy_(prof[k]) : String(prof[k]) }); delete prof[k]; } }); }
     plan.push({ row: i + 1, staff: staffRow, priv: priv, prof: prof, action: action });
-    res.list.push({ action: action, Name: name, Designation: staffRow.Designation, Subject: subject, Type: staffRow.Type, DOB: priv.DOB || '', DOJSchool: priv.DOJSchool || '', Mobile: staffRow.Mobile, Gmail: staffRow.Gmail });
+    res.list.push({ action: action, Name: staffRow.Name, Designation: staffRow.Designation, Subject: staffRow.Subject, Type: staffRow.Type, DOB: priv.DOB || '', DOJSchool: priv.DOJSchool || '', Mobile: staffRow.Mobile, Gmail: staffRow.Gmail });
     if (action === 'new') res.added++; else res.updated++;
   });
   // the file is the complete list: staff not in it go (the HM stays; people with a class or periods are only made inactive)
@@ -1852,21 +1886,24 @@ function importMIS_(c, p) {
       const name = String(x.Name || '').trim().toUpperCase().replace(/\s+/g, ' ');
       if (!name || /^\d+$/.test(name)) return;
       const cls = normClass_(x.Class), sec = String(x.Section || '').trim().toUpperCase();
-      let s = (pen && students.find(r => r.PEN === pen)) || (cid && students.find(r => r.ChildId === cid)) || null;
+      const admk = cleanId_(x.AdmNo).toUpperCase();
+      let s = (pen && students.find(r => r.PEN === pen)) || (cid && students.find(r => r.ChildId === cid)) || (admk && students.find(r => String(r.AdmNo || '').toUpperCase() === admk)) || null;
       if (!s) {
         // by name only when exactly one active child of that section fits and no ID says it is another child
+        const dob = dateIn_(x.DOB), admx = cleanId_(x.AdmNo).toUpperCase();
         const same = students.filter(r => r.Name === name && r.Class === cls && r.Section === sec && (r.Status || 'Active') === 'Active' &&
-          !(pen && r.PEN && r.PEN !== pen) && !(cid && r.ChildId && r.ChildId !== cid));
+          !(pen && r.PEN && r.PEN !== pen) && !(cid && r.ChildId && r.ChildId !== cid) && !(dob && r.DOB && r.DOB !== dob) && !(admx && r.AdmNo && String(r.AdmNo).toUpperCase() !== admx));
         if (same.length > 1) { res.unmatched.push({ row: i + 1, name: name, cls: secKey_(cls, sec), pen: pen, why: same.length + ' students with this name' }); return; }
         s = same[0] || null;
       }
       if (!s) { res.unmatched.push({ row: i + 1, name: name, cls: secKey_(cls, sec), pen: pen, why: 'not in the student list' }); return; }
+      if (name && s.Name && nameClash_(name, s.Name)) { res.unmatched.push({ row: i + 1, name: name, cls: secKey_(cls, sec), pen: pen, why: 'its PEN / Child ID belongs to ' + s.Name }); return; }
       if (seen[s.SID]) { res.unmatched.push({ row: i + 1, name: name, cls: secKey_(cls, sec), pen: pen, why: 'same student as row ' + seen[s.SID] }); return; }
       seen[s.SID] = i + 1;
       res.matched++;
-      if (cid && s.ChildId !== cid) { s.ChildId = cid; res.idsFilled++; }
+      if (cid && !s.ChildId) { s.ChildId = cid; res.idsFilled++; }
       const adm = cleanId_(x.AdmNo);
-      if (adm && s.AdmNo !== adm) { s.AdmNo = adm; res.idsFilled++; }
+      if (adm && !s.AdmNo) { s.AdmNo = adm; res.idsFilled++; }
       if (pen && !s.PEN) s.PEN = pen;
       if (x.DOB) { const d = dateIn_(x.DOB); if (d) { if (!s.DOB) s.DOB = d; } else res.dobSkipped++; }
       Object.keys(x.months || {}).forEach(mk => {

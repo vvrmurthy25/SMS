@@ -1141,6 +1141,12 @@ function normH(s){ return String(s).toLowerCase().replace(/[^a-z0-9]/g, ''); }
 /* =====================================================================
  * Import Hub
  * ===================================================================== */
+// add the admission upload's heading words to the students / MIS uploads (not "Sl No", which is no roll number)
+function impSynonyms(){
+  ['students', 'mis'].forEach(function(t){ (IMPORTS[t] || { fields: [] }).fields.forEach(function(fd){
+    (ADM_SYN[fd[0]] || []).forEach(function(w){ if (w !== 'slno' && fd[2].indexOf(w) < 0) fd[2].push(w); });
+  }); });
+}
 var IMPORTS = {
   students: { title: 'Students – UDISE+ "Students Details" file', action: 'importStudents', fields: [
     ['Class', 'Class', ['class', 'studyingclass']], ['Section', 'Section', ['section']], ['Name', 'Student Name', ['name', 'childname', 'studentname']],
@@ -1195,7 +1201,9 @@ function screenImport(preset){
     srcBoxes('i', importBook) + '</div><div id="iArea"></div>';
   main(h);
 }
-function importScore(t){ return function(head){ var def = IMPORTS[t], n = 0; def.fields.forEach(function(fd){ if (head.some(function(hc){ return impMatch(fd[2], normH(hc)); })) n++; }); return n; }; }
+function importScore(t){ if (!importScore.done){ importScore.done = 1; try { impSynonyms(); } catch (x) { } }
+  return importScore2(t); }
+function importScore2(t){ return function(head){ var def = IMPORTS[t], n = 0; def.fields.forEach(function(fd){ if (head.some(function(hc){ return impMatch(fd[2], normH(hc)); })) n++; }); return n; }; }
 // a column heading means a field when it is one of the words, or contains a long one ("NAME OF THE TEACHER" → "name of the teacher")
 function impMatch(words, h){ if (!h) return false; return words.indexOf(h) >= 0 || words.some(function(w){ return w.length >= 7 && h.indexOf(w) >= 0; }); }
 function importBook(book, name){
@@ -1269,6 +1277,8 @@ function importRun(commit){
         (r.sectionsAdded && r.sectionsAdded.length ? '<p>' + (commit ? 'Sections added to Setup: ' : 'Sections that will be added to Setup: ') + r.sectionsAdded.map(function(x){ return '<span class="pill">' + e(x) + '</span>'; }).join(' ') + '</p>' : '') +
         (r.bySection ? '<div class="tbl"><table><tr><th>Class – Section</th><th>Students</th></tr>' + Object.keys(r.bySection).sort(function(a, b){ var x = a.split('-'), y = b.split('-'); return (Number(x[0]) - Number(y[0])) || (x[1] < y[1] ? -1 : 1); }).map(function(k){ return '<tr><td>' + e(k) + '</td><td>' + r.bySection[k] + '</td></tr>'; }).join('') + '</table></div>' : '') +
         (r.newSections.length ? '<div class="msg err">These sections are not in Setup: ' + e(r.newSections.join(', ')) + '. Tick “Add class sections”, or add them in Setup → Classes, then import again.</div>' : '');
+      if (r.skipped && r.skipped.length) h += '<details class="msg"><summary><b>' + r.skipped.length + '</b> row' + (r.skipped.length === 1 ? '' : 's') + ' not used</summary><div class="small">' + r.skipped.slice(0, 100).map(function(x){ return e('Row ' + x.row + (x.name ? ' ' + x.name : '') + ' — ' + x.why); }).join('<br>') + '</div></details>';
+    if (r.differences && r.differences.length) h += '<details class="msg"><summary><b>' + r.differences.length + (r.differences.length >= 300 ? '+' : '') + '</b> detail' + (r.differences.length === 1 ? '' : 's') + ' differ from what is already saved — kept as they are (only empty details are filled). Change them yourself if the file is right.</summary><div class="small">' + r.differences.slice(0, 100).map(function(d){ return e(d.name + ' · ' + d.field + ': saved “' + d.app + '”, file “' + d.file + '”'); }).join('<br>') + (r.differences.length > 100 ? '<br>…' : '') + '</div></details>';
       if (commit) h += '<div class="btns"><button class="btn" onclick="go(\'admissions\')">Open the students’ admission forms</button></div>';
     }
     if (S.imp.type === 'mis') {
@@ -1280,6 +1290,7 @@ function importRun(commit){
       h += '<p>' + (commit ? 'Added' : 'New') + ': <b>' + r.added + '</b> · ' + (commit ? 'Updated' : 'Already in the list') + ': <b>' + r.updated + '</b> · Skipped: ' + r.skipped.length +
         (r.removed ? ' · ' + (commit ? 'Removed' : 'Will be removed') + ': <b>' + r.removed + '</b>' : '') + (r.inactive ? ' · ' + (commit ? 'Made inactive' : 'Will be made inactive') + ': <b>' + r.inactive + '</b>' : '') + '</p>' +
         (r.warnings.length ? '<div class="msg">' + e(r.warnings.slice(0, 12).join(' · ')) + '</div>' : '');
+    if (r.differences && r.differences.length) h += '<details class="msg"><summary><b>' + r.differences.length + (r.differences.length >= 300 ? '+' : '') + '</b> detail' + (r.differences.length === 1 ? '' : 's') + ' differ from what is already saved — kept as they are (only empty details are filled). Change them yourself if the file is right.</summary><div class="small">' + r.differences.slice(0, 100).map(function(d){ return e(d.name + ' · ' + d.field + ': saved “' + d.app + '”, file “' + d.file + '”'); }).join('<br>') + (r.differences.length > 100 ? '<br>…' : '') + '</div></details>';
       if (r.list && r.list.length) h += '<div class="tbl"><table><tr><th></th><th>Name</th><th>Designation</th><th>Subject</th><th>Type</th><th>Date of birth</th><th>Joined school</th><th>Mobile</th><th>Gmail</th></tr>' + r.list.map(function(x){ return '<tr><td>' + (x.action === 'new' ? '<span class="pill ok">new</span>' : x.action === 'hm' ? '<span class="pill">HM</span>' : '<span class="pill">update</span>') + '</td><td>' + e(x.Name) + '</td><td>' + e(x.Designation) + '</td><td>' + e(x.Subject) + '</td><td>' + e(x.Type) + '</td><td>' + e(x.DOB) + '</td><td>' + e(x.DOJSchool) + '</td><td>' + e(x.Mobile) + '</td><td class="small">' + e(x.Gmail) + '</td></tr>'; }).join('') + '</table></div>';
       if (commit) h += '<div class="btns"><button class="btn" onclick="go(\'staff\')">Open the staff list</button></div>';
     }
