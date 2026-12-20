@@ -847,7 +847,7 @@ var STU_PRIV = [['Aadhaar', 'Aadhaar'], ['NameAsAadhaar', 'Name as per Aadhaar']
 function editStudent(sid){
   var f = S.stuFilter;
   var render = function(d){
-    var s = d.student || { Class: f.cls, Section: f.sec }, p = d.priv, hm = S.boot.me.isHM;
+    var s = d.student || { Class: f.cls, Section: f.sec }, p = d.priv, hm = S.boot.me.isHM, pok = hm || !!d.priv;
     var h = '<h2>' + (sid ? e(s.Name) : 'Add student') + '</h2><div class="row">';
     STU_FIELDS.forEach(function(x){
       var ro = (x[0] === 'Class' || x[0] === 'Section') && !hm ? 'readonly' : '';
@@ -855,8 +855,8 @@ function editStudent(sid){
       else h += '<label style="flex:0 0 calc(50% - 10px)">' + e(x[1]) + '<input id="st_' + x[0] + '" ' + (x[2] === 'date' ? 'type="date" ' : '') + ro + ' value="' + e(s[x[0]] || '') + '"></label>';
     });
     h += '</div>';
-    if (hm){
-      h += '<h2 style="margin-top:12px">Sensitive details <span class="pill warn">HM only</span></h2><div class="row">' + STU_PRIV.map(function(x){ return '<label style="flex:0 0 calc(50% - 10px)">' + e(x[1]) + '<input id="sp_' + x[0] + '" value="' + e((p || {})[x[0]] || '') + '"></label>'; }).join('') + '</div>';
+    if (pok){
+      h += '<h2 style="margin-top:12px">Personal details <span class="pill warn">Head Master and class teacher</span></h2><div class="row">' + STU_PRIV.map(function(x){ return '<label style="flex:0 0 calc(50% - 10px)">' + e(x[1]) + '<input id="sp_' + x[0] + '" value="' + e((p || {})[x[0]] || '') + '"></label>'; }).join('') + '</div>';
     }
     h += '<div class="btns"><button class="btn" onclick="saveStudent(\'' + e(sid || '') + '\')">Save</button>';
     if (sid && s.Mobile) h += '<button class="btn g" onclick="parentReset(\'' + e(sid) + '\')">Reset parent password</button>';
@@ -871,7 +871,7 @@ function editStudent(sid){
 function saveStudent(sid){
   var s = { SID: sid }; STU_FIELDS.forEach(function(x){ s[x[0]] = val('st_' + x[0]); });
   var p = null;
-  if (S.boot.me.isHM){ p = {}; STU_PRIV.forEach(function(x){ p[x[0]] = val('sp_' + x[0]); }); }
+  if ($('sp_' + STU_PRIV[0][0])){ p = {}; STU_PRIV.forEach(function(x){ if ($('sp_' + x[0])) p[x[0]] = val('sp_' + x[0]); }); }
   call('studentSave', { student: s, priv: p }).then(function(){ closeModal(); toast('Saved'); screenStudents(); }).catch(fail);
 }
 function parentReset(sid){ call('parentReset', { sid: sid }).then(function(r){ toast(r.message); }).catch(fail); }
@@ -1160,10 +1160,10 @@ var IMPORTS = {
     ['Father', 'Father Name', ['fathername', 'father']], ['Mother', 'Mother Name', ['mothername', 'mother']], ['APAAR', 'APAAR ID', ['apaarid', 'apaar']],
     ['AdmNo', 'Admission No', ['admissionnum', 'admissionno', 'admissionnumber']], ['DOB', 'Date of Birth', ['dateofbirth', 'dob']], ['DOJ', 'Date of Joining', ['dateofjoining', 'doj']],
     ['Mobile', 'Parent Mobile (10 digits)', ['mobile', 'mobileno', 'parentmobile', 'fathermobile']],
-    ['SocialCategory', 'Social Category (HM only)', ['socialcategory', 'caste', 'category']], ['MinorityGroup', 'Minority Group (HM only)', ['minoritygroup']],
-    ['BPL', 'BPL (HM only)', ['bplbeneficiary', 'bpl']], ['CWSN', 'CWSN (HM only)', ['cwsn']], ['Impairment', 'Impairment (HM only)', ['typeofimpairments', 'impairment']],
-    ['Aadhaar', 'Aadhaar (HM only)', ['aadhaarno', 'aadhaar', 'studentaadhar']], ['NameAsAadhaar', 'Name as per Aadhaar (HM only)', ['nameasperaadhaar']],
-    ['MotherTongue', 'Mother Tongue (HM only)', ['mothertongue']], ['Address', 'Address (HM only)', ['address']],
+    ['SocialCategory', 'Social Category', ['socialcategory', 'caste', 'category']], ['MinorityGroup', 'Minority Group', ['minoritygroup']],
+    ['BPL', 'BPL', ['bplbeneficiary', 'bpl']], ['CWSN', 'CWSN', ['cwsn']], ['Impairment', 'Impairment', ['typeofimpairments', 'impairment']],
+    ['Aadhaar', 'Aadhaar', ['aadhaarno', 'aadhaar', 'studentaadhar']], ['NameAsAadhaar', 'Name as per Aadhaar', ['nameasperaadhaar']],
+    ['MotherTongue', 'Mother Tongue', ['mothertongue']], ['Address', 'Address', ['address']],
     ['SDMSYear', 'Initialised at SDMS', ['initialisedatsdms', 'initializedatsdms']], ['Repeater', 'Is Repeater', ['isrepeater', 'repeater']],
     ['AadhaarStatus', 'Aadhaar Validation Status', ['aadhaarvalidationstatus']], ['MBUStatus', 'MBU Status', ['mbustatus']], ['APAARStatus', 'APAAR Status', ['apaarstatus']]
   ], required: ['Class', 'Section', 'Name'] },
@@ -2588,7 +2588,7 @@ function admField(f, v){
   var id = 'ad_' + f[0], k = f[2] || '', d = S.adm, priv = f[3] === 'p';
   v = v === undefined || v === null ? '' : String(v);
   var tag = k === 'gender' ? 'div' : 'label';
-  var lab = function(inner){ return '<' + tag + ' class="fld' + (k === 'wide' ? ' wide' : '') + '"><span>' + e(f[1]) + (ADM_REQ[f[0]] ? ' <b style="color:var(--bad)">*</b>' : '') + (priv ? '<span class="lk" title="HM-only private file">🔒</span>' : '') + '</span>' + inner + '</' + tag + '>'; };
+  var lab = function(inner){ return '<' + tag + ' class="fld' + (k === 'wide' ? ' wide' : '') + '"><span>' + e(f[1]) + (ADM_REQ[f[0]] ? ' <b style="color:var(--bad)">*</b>' : '') + (priv ? '<span class="lk" title="Personal detail: the Head Master and the class teacher only">🔒</span>' : '') + '</span>' + inner + '</' + tag + '>'; };
   // a drop-down; a value that is not in the list (from an old file) is kept and shown
   var options = function(list, cur){ var o = list.map(function(x){ return typeof x === 'string' ? opt(x, x, cur) : opt(x[0], x[1], cur); }).join(''); var has = list.some(function(x){ return (typeof x === 'string' ? x : x[0]) === cur; }); return (cur && !has ? opt(cur, cur, cur) : '') + o; };
   var sel = function(list, blank){ return lab('<select id="' + id + '">' + (blank === false ? '' : opt('', '—')) + options(list, v) + '</select>'); };
@@ -2644,7 +2644,7 @@ function admForm(sid){
     S.admVals = vals;
     S.admEdit = rec ? s.SID : ''; S.admPhoto = rec ? (rec.photo || '') : ''; S.admPhotoChanged = false;
     var card = function(g){
-      var list = g.f.filter(function(f){ return f[3] !== 'p' || m.isHM; });
+      var list = g.f.filter(function(f){ return f[3] !== 'p' || m.isHM || (rec && rec.priv); });
       if (!list.length) return '';
       var body = '<div class="row">' + list.map(function(f){ return admField(f, vals[f[0]]); }).join('') + '</div>';
       if (g.more) return '<div class="card"><details class="admMore"><summary>' + e(g.en) + '</summary>' + body + '</details></div>';
@@ -2662,7 +2662,7 @@ function admForm(sid){
     ADMF.slice(1).forEach(function(g){ h += card(g); });
     var docs = (s.Docs || '').split(/\s*,\s*/);
     h += '<div class="card"><h2>Documents received (xerox copies)</h2><div class="row">' + d.docs.map(function(x){ return '<label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink);flex:1 1 240px"><input type="checkbox" class="admDoc" value="' + e(x) + '" style="width:auto"' + (docs.indexOf(x) >= 0 ? ' checked' : '') + '> ' + e(x) + '</label>'; }).join('') + '</div></div>';
-    h += '<p class="mute small">The declaration (name, date of birth in words, caste and place) is filled in automatically on the printed form.' + (m.isHM ? ' 🔒 = kept in the HM-only private file (Aadhaar, caste, bank, ration card); teachers never see these.' : '') + '</p>';
+    h += '<p class="mute small">The declaration (name, date of birth in words, caste and place) is filled in automatically on the printed form.' + ' 🔒 = personal details (Aadhaar, caste, bank, ration card): only the Head Master and the student’s class teacher see and change these here.' + '</p>';
     h += '<div class="btns"><button class="btn" id="admSaveBtn" onclick="admSave(false)">' + (rec ? 'Save changes' : 'Save admission') + '</button>' +
       '<button class="btn l" onclick="admSave(true)">Save and print form</button>' +
       (rec ? '<button class="btn g" onclick="admPrint(\'' + e(s.SID) + '\')">Print form</button>' : '') +
@@ -2724,7 +2724,7 @@ function admCamShot(){
 function admSave(print, confirmSame){
   var st = {}, pv = null, m = S.boot.me;
   admAll().forEach(function(f){ if (f[3] === 'p') return; if (f[0] === 'Gender'){ var g = document.querySelector('input[name="adGender"]:checked'); st.Gender = g ? g.value : ''; return; } st[f[0]] = val('ad_' + f[0]); });
-  if (m.isHM){ pv = {}; admAll().forEach(function(f){ if (f[3] === 'p' && $('ad_' + f[0])) pv[f[0]] = val('ad_' + f[0]); }); }
+  if (m.isHM || m.ct){ pv = {}; var anyP = false; admAll().forEach(function(f){ if (f[3] === 'p' && $('ad_' + f[0])){ pv[f[0]] = val('ad_' + f[0]); anyP = true; } }); if (!anyP) pv = null; }
   var docs = Array.prototype.filter.call(document.querySelectorAll('.admDoc'), function(x){ return x.checked; }).map(function(x){ return x.value; });
   if (!st.Name || (!st.DOB && !S.admEdit) || !st.Gender || !st.Class || !st.Section){ toast('Fill the starred fields: name, gender, date of birth, class and section.', true); return; }
   if (!st.Father && !st.Guardian){ toast("Fill the father's name (or the guardian's name).", true); return; }
@@ -3557,7 +3557,7 @@ function myProfile(){
       '<p><span class="pill">' + e(d.role) + '</span> <span class="mute">' + e(d.email) + '</span></p></div>' +
       '<button type="button" class="mhX" aria-label="Close" title="Close" onclick="closeModal()">✕</button></div>' +
       '<p class="mute pfNote">' + d.filled + ' of ' + d.total + ' details are filled in.' + (d.updated ? ' Last updated ' + e(d.updated) + '.' : '') +
-      (d.isHM ? '' : ' Your mobile, contact and some personal details you can correct yourself (Edit my details). For anything else, tell your Head Master.') + '</p>';
+      (d.isHM ? '' : ' You can fill and correct all of it yourself (Edit my details). Your sign-in Gmail, role, classes and subjects are set by your Head Master.') + '</p>';
     d.groups.forEach(function(g){
       h += '<section class="pfG"><h3>' + e(g.title) + '</h3>' + (g.note ? '<p class="mute small">' + e(g.note) + '</p>' : '') + '<dl>' +
         g.rows.map(function(r){ return '<div><dt>' + e(r[0]) + '</dt><dd' + (r[1] ? '' : ' class="none"') + '>' + (r[1] ? e(r[1]) : 'Not filled in') + '</dd></div>'; }).join('') + '</dl></section>';
@@ -3571,20 +3571,22 @@ function myProfile(){
 }
 function myProfileEdit(){
   var d = S.myProf || {}, v = d.self || {}, L = d.selfLabels || {};
-  var f = function(k, attrs){ return '<label style="flex:1 1 220px">' + e(L[k] || k) + '<input id="mpe_' + k + '" value="' + e(v[k] || '') + '"' + (attrs || '') + '></label>'; };
-  var phone = ' inputmode="numeric" maxlength="10" oninput="this.value=this.value.replace(/\\D/g,\'\').slice(0,10)"';
+  var phone = { Mobile: 1, AltMobile: 1, EmergencyPhone: 1 }, isDate = function(k){ return /^DOB$|^DOJ|Date$/.test(k); };
+  var f = function(k){
+    if (v[k] === undefined) return '';
+    var extra = phone[k] ? ' inputmode="numeric" maxlength="10" oninput="this.value=this.value.replace(/\\D/g,\'\').slice(0,10)"' : (isDate(k) ? ' placeholder="DD-MM-YYYY" maxlength="12"' : ' maxlength="300"');
+    if (k === 'Gender') return '<label style="flex:1 1 220px">' + e(L[k] || k) + '<select id="mpe_Gender" class="mpe" data-k="Gender">' + opt('', '—', v[k]) + opt('Male', 'Male', v[k]) + opt('Female', 'Female', v[k]) + opt('Other', 'Other', v[k]) + '</select></label>';
+    return '<label style="flex:1 1 220px">' + e(L[k] || k) + '<input id="mpe_' + k + '" class="mpe" data-k="' + k + '" value="' + e(v[k] || '') + '"' + extra + '></label>';
+  };
   closeModal();
-  openModal('<div class="pf"><h2>Edit my details</h2><p class="mute">Your Head Master sees every change in Staff activity. Gmail, role, classes, subjects, service and pay details, date of birth and address are changed by the Head Master.</p>' +
-    '<div class="row">' + f('Mobile', phone) + f('AltMobile', phone) + '</div>' +
-    '<div class="row">' + f('EmergencyName', ' maxlength="60"') + f('EmergencyPhone', phone) + '</div>' +
-    '<div class="row">' + f('BloodGroup', ' maxlength="10"') + f('MotherTongue', ' maxlength="30"') + f('MaritalStatus', ' maxlength="20"') + '</div>' +
-    '<div class="row">' + f('ProfQualification', ' maxlength="120"') + f('IdMarks', ' maxlength="120"') + '</div>' +
-    '<div class="row">' + f('Trainings', ' maxlength="300"') + '</div>' +
+  openModal('<div class="pf"><h2>Edit my details</h2><p class="mute">You can fill and correct everything in your own profile. Your Head Master sees each change in Staff activity. Your sign-in Gmail, role, classes and subjects are set by the Head Master.</p>' +
+    (d.selfGroups || []).map(function(g){ var body = g[1].map(f).join(''); return body ? '<h3 style="margin:14px 0 6px">' + e(g[0]) + '</h3><div class="row">' + body + '</div>' : ''; }).join('') +
     '<div class="btns"><button class="btn" id="mpeSave" onclick="myProfileSaveNow()">Save</button><button class="btn g" onclick="closeModal();myProfile()">Cancel</button></div></div>');
 }
 function myProfileSaveNow(){
-  var vals = {};
-  ['Mobile', 'AltMobile', 'EmergencyName', 'EmergencyPhone', 'BloodGroup', 'MotherTongue', 'MaritalStatus', 'ProfQualification', 'IdMarks', 'Trainings'].forEach(function(k){ var x = $('mpe_' + k); if (x) vals[k] = x.value.trim(); });
+  var vals = {}, old = (S.myProf || {}).self || {};
+  Array.prototype.forEach.call(document.querySelectorAll('.mpe'), function(x){ var k = x.getAttribute('data-k'), nv = x.value.trim(); if (nv !== String(old[k] || '')) vals[k] = nv; });
+  if (!Object.keys(vals).length){ toast('Nothing changed'); return; }
   var b = $('mpeSave'); if (b) b.disabled = true;
   call('myProfileSave', { values: vals }).then(function(r){ closeModal(); toast(r.changed ? 'Saved' : 'Nothing changed'); myProfile(); })
     .catch(function(x){ if (b) b.disabled = false; fail(x); });

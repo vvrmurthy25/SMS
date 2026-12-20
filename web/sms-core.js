@@ -450,9 +450,9 @@ function api(action, payload) {
  * (the private ones inside the Head Master's private file). "Undo the last upload" puts those copies back.
  * One upload is kept: the latest. */
 const UNDO_SETS = {
-  importStudents: () => ({ label: 'Students upload', main: ['Students', 'Classes'], priv: ['StudentsPrivate'] }),
-  admissionUpload: () => ({ label: 'Admission forms upload', main: ['Students', 'Classes'], priv: ['StudentsPrivate'] }),
-  importStaff: () => ({ label: 'Staff list upload', main: ['Staff', 'StaffProfile'], priv: ['StaffPrivate'] }),
+  importStudents: () => ({ label: 'Students upload', main: ['Students', 'Classes', 'StudentsPrivate'], priv: [] }),
+  admissionUpload: () => ({ label: 'Admission forms upload', main: ['Students', 'Classes', 'StudentsPrivate'], priv: [] }),
+  importStaff: () => ({ label: 'Staff list upload', main: ['Staff', 'StaffProfile', 'StaffPrivate'], priv: [] }),
   importMIS: () => ({ label: 'MIS attendance upload', main: ['Students', 'Attendance'], priv: [] }),
   marksImport: (p) => {
     const codes = {};
@@ -510,6 +510,7 @@ function undoLast_(c) {
 }
 
 function boot_(c) {
+  if (c.state === 'ok') { try { personalMove_(c); } catch (e) { } }
   if (c.state !== 'ok') return { state: c.state, email: c.email, message: c.message || '', reason: c.reason || '', choose: c.choose || null, hmNoFile: c.hmNoFile || null };
   // the teachers' Gmails are sent to the sign-in list once a day: after the dashboard is on the screen, not before it (staffSyncNow)
   const syncDue = c.isHM && (PropertiesService.getUserProperties().getProperty('SYNC_DUE') === '1' || Date.now() - Number(c.settings.StaffSyncAt || 0) > 86400000);
@@ -985,7 +986,7 @@ function profileSave_(c, id, obj) {
 // one person's whole profile: staff row + private details (HM) + profile
 function staffProfileGet_(c, p) {
   const st = rows_(c.ss, 'Staff').find(r => r.StaffId === String(p.id)) || fail_('Staff member not found.');
-  const pr = c.isHM ? (rows_(priv_(c), 'StaffPrivate').find(r => r.StaffId === st.StaffId) || {}) : {};
+  const pr = rows_(c.ss, 'StaffPrivate').find(r => r.StaffId === st.StaffId) || {};
   const pf = rows_(c.ss, 'StaffProfile').find(r => r.StaffId === st.StaffId) || {};
   const out = Object.assign({}, stripR_(pf), stripR_(pr), stripR_(st));
   out.RetirementAuto = retireDate_(pr.DOB);
@@ -1021,7 +1022,7 @@ function staffProfileSave_(c, p) {
 }
 // everyone's profile in one table (print / Excel)
 function staffProfilesAll_(c) {
-  const pr = c.isHM ? rows_(priv_(c), 'StaffPrivate') : [];
+  const pr = rows_(c.ss, 'StaffPrivate');
   const pf = rows_(c.ss, 'StaffProfile');
   const rows = rows_(c.ss, 'Staff').filter(r => r.Active !== 'No').map(st => {
     const a = Object.assign({}, stripR_(pf.find(x => x.StaffId === st.StaffId) || {}), stripR_(pr.find(x => x.StaffId === st.StaffId) || {}), stripR_(st));
@@ -1031,7 +1032,7 @@ function staffProfilesAll_(c) {
   return { rows: rows, priv: c.isHM, school: { name: c.settings.SchoolName || '', udise: c.udise } };
 }
 function staffGetPrivate_(c, p) {
-  const r = rows_(priv_(c), 'StaffPrivate').find(x => x.StaffId === p.id);
+  const r = rows_(c.ss, 'StaffPrivate').find(x => x.StaffId === p.id);
   return r ? stripR_(r) : { StaffId: p.id };
 }
 
@@ -1126,8 +1127,32 @@ function withStaffSync_(c, res) {
   return res;
 }
 
+/* Students' and staff's personal details (Aadhaar, caste, bank, address, date of birth…) are kept in the school file,
+ * so that a class teacher can fill them for the own class and every staff member for the own profile.
+ * Schools set up earlier had them in the Head Master's private file: they are copied across once, the next time the
+ * Head Master opens the school (nothing is removed from the private file; salary, parent logins and SMS settings stay there). */
+const PERSONAL_SHEETS = ['StudentsPrivate', 'StaffPrivate'];
+function personalMove_(c) {
+  if (!c.isHM || c.settings.PersonalMoved === 'Yes' || !c.settings.PrivateId) return;
+  const ps = SpreadsheetApp.openById(c.settings.PrivateId);
+  withLock_(() => {
+    [['StudentsPrivate', 'SID'], ['StaffPrivate', 'StaffId']].forEach(x => {
+      const src = ps.getSheetByName(x[0]); if (!src) return;
+      const from = table_(src).rows.map(stripR_); if (!from.length) return;
+      const sh = sheet_(c.ss, x[0]); const rows = table_(sh).rows.map(stripR_);
+      const by = {}; rows.forEach(r => by[r[x[1]]] = r);
+      from.forEach(r => { const k = r[x[1]]; if (!k) return; if (!by[k]) { by[k] = Object.assign({}, r); rows.push(by[k]); } else Object.keys(r).forEach(f => { if (!String(by[k][f] || '').trim()) by[k][f] = r[f]; }); });
+      writeAll_(sh, PRIV_SCHEMA[x[0]], rows);
+    });
+    writeSettings_(c.ss, { PersonalMoved: 'Yes' });
+    c.settings.PersonalMoved = 'Yes';
+  });
+}
+// who may see and change a student's personal details: the Head Master, and the class teacher of that student's section
+function personalOk_(c, r) { return c.isHM || (!!c.ct && !!r && secKey_(r.Class, r.Section) === c.ct); }
+
 function savePrivate_(c, sheetName, keyField, keyVal, obj) {
-  const ps = priv_(c);
+  const ps = PERSONAL_SHEETS.indexOf(sheetName) >= 0 ? c.ss : priv_(c);
   const sh = sheet_(ps, sheetName);
   const rows = table_(sh).rows.map(stripR_);
   let r = rows.find(x => x[keyField] === keyVal);
@@ -1175,7 +1200,7 @@ function studentGet_(c, p) {
   if (!r) fail_('Student not found.');
   if (!P.sectionFull(c, r.Class, r.Section)) fail_('You do not have permission for this student.');
   const out = { student: stripR_(r) };
-  if (c.isHM) out.priv = stripR_(rows_(priv_(c), 'StudentsPrivate').find(x => x.SID === p.sid) || { SID: p.sid });
+  if (personalOk_(c, r)) out.priv = stripR_(rows_(c.ss, 'StudentsPrivate').find(x => x.SID === p.sid) || { SID: p.sid });
   return out;
 }
 function cleanStudent_(s, classesSet) {
@@ -1247,7 +1272,7 @@ function studentSave_(c, p) {
     Object.assign(row, clean);
     writeAll_(sh, DATA_SCHEMA.Students, rows);
     logChanges_(c, changes);
-    if (p.priv && c.isHM) savePrivate_(c, 'StudentsPrivate', 'SID', row.SID, p.priv);
+    if (p.priv && personalOk_(c, row)) savePrivate_(c, 'StudentsPrivate', 'SID', row.SID, cleanPrivAdm_(p.priv));
     return { ok: true, sid: row.SID };
   });
 }
@@ -1431,7 +1456,7 @@ function importStudents_(c, p) {
     if (p.commit) {
       writeAll_(sh, DATA_SCHEMA.Students, rows);
       if (privRows.length) {
-        const ps = priv_(c), psh = sheet_(ps, 'StudentsPrivate');
+        const psh = sheet_(c.ss, 'StudentsPrivate');
         const pr = table_(psh).rows.map(stripR_);
         privRows.forEach(o => {
           let r = pr.find(z => z.SID === o.sid);
@@ -1493,7 +1518,7 @@ function staffRemove_(c, p) {
       else { go[r.StaffId] = 1; res.removed++; }
     });
     writeAll_(sh, DATA_SCHEMA.Staff, rows.filter(r => !go[r.StaffId]));
-    if (c.isHM && res.removed) { const psh = sheet_(priv_(c), 'StaffPrivate'); writeAll_(psh, PRIV_SCHEMA.StaffPrivate, table_(psh).rows.map(stripR_).filter(r => !go[r.StaffId])); }
+    if (c.isHM && res.removed) { const psh = sheet_(c.ss, 'StaffPrivate'); writeAll_(psh, PRIV_SCHEMA.StaffPrivate, table_(psh).rows.map(stripR_).filter(r => !go[r.StaffId])); }
     logChanges_(c, [{ area: 'staff', ref: ids.join(','), field: 'Removed', old: '', nw: res.removed + ' removed, ' + res.inactive + ' inactive' }]);
     return res;
   });
@@ -1515,7 +1540,7 @@ function importStaff_(c, p) {
   const res = { added: 0, updated: 0, skipped: [], warnings: [], removed: 0, inactive: 0, list: [] , differences: [] };
   const hmMail = String(c.settings.HMEmail || c.email || '').toLowerCase();
   const staff = rows_(c.ss, 'Staff');
-  const sp = c.isHM ? rows_(priv_(c), 'StaffPrivate') : [];
+  const sp = rows_(c.ss, 'StaffPrivate');
   const spBy = {}; sp.forEach(r => spBy[r.StaffId] = r);
   const oldProf = {}; rows_(c.ss, 'StaffProfile').forEach(r => oldProf[r.StaffId] = r);
   const used = {}, held = {};      // held: people a row could not be told apart from; never made inactive by this file
@@ -1610,7 +1635,7 @@ function importStaff_(c, p) {
       keep.forEach(r => { if (offIds[r.StaffId]) r.Active = 'No'; });
       writeAll_(sh, DATA_SCHEMA.Staff, keep);
       if (c.isHM) {
-        const psh = sheet_(priv_(c), 'StaffPrivate');
+        const psh = sheet_(c.ss, 'StaffPrivate');
         writeAll_(psh, PRIV_SCHEMA.StaffPrivate, table_(psh).rows.map(stripR_).filter(r => !goIds[r.StaffId]));
       }
       const fsh = c.ss.getSheetByName('StaffProfile');
@@ -2166,6 +2191,7 @@ function reportRun_(c, p) {
   const f = p.filter || {};
   let rows, priv = {};
   const needPriv = keys.some(k => k.indexOf('p.') === 0);
+  if (needPriv && !c.isHM) fail_('Reports with personal details (Aadhaar, caste, bank…) are made by the Head Master.');
   if (kind === 'students') {
     rows = rows_(c.ss, 'Students');
     if (!c.isHM && !c.deo) {
@@ -2178,7 +2204,7 @@ function reportRun_(c, p) {
     if (st !== 'all') rows = rows.filter(r => (r.Status || 'Active') === st);
     if (f.gender) rows = rows.filter(r => r.Gender === f.gender);
     rows.sort((a, b) => Number(a.Class) - Number(b.Class) || (a.Section < b.Section ? -1 : a.Section > b.Section ? 1 : rollSort_(a, b)));
-    if (needPriv) rows_(priv_(c), 'StudentsPrivate').forEach(r => priv[r.SID] = r);
+    if (needPriv) rows_(c.ss, 'StudentsPrivate').forEach(r => priv[r.SID] = r);
     if (keys.indexOf('AttPct') >= 0) {
       const tot = {};
       rows_(c.ss, 'Attendance').forEach(a => { const t = tot[a.SID] || (tot[a.SID] = { w: 0, p: 0 }); t.w += Number(a.Working) || 0; t.p += Number(a.Present) || 0; });
@@ -2189,7 +2215,7 @@ function reportRun_(c, p) {
     rows = rows_(c.ss, 'Staff');
     if (f.active !== 'all') rows = rows.filter(r => r.Active !== 'No');
     if (f.type) rows = rows.filter(r => r.Type === f.type);
-    if (needPriv) rows_(priv_(c), 'StaffPrivate').forEach(r => priv[r.StaffId] = r);
+    if (needPriv) rows_(c.ss, 'StaffPrivate').forEach(r => priv[r.StaffId] = r);
     rows.forEach(r => r._k = r.StaffId);
   }
   const head = keys.map(k => { const a = allowed.find(x => x.key === k); return a.label; });
@@ -2322,8 +2348,9 @@ function myProfile_(c) {
     ['Bank and family', ['BankName', 'BankBranch', 'SpouseName', 'SpouseEmployee', 'SpouseDept', 'SpouseWorkplace']]
   ];
   sets.forEach(g => groups.push({ title: g[0], rows: g[1].map(k => row(LABELS[k] || k, /Date$/.test(k) ? dmy_(prof[k]) || prof[k] : prof[k])) }));
-  if (c.isHM) {      // kept in the Head Master's private file; a teacher's are shown to the Head Master only
-    const pv = rows_(priv_(c), 'StaffPrivate').find(r => r.StaffId === me.StaffId) || {};
+  const pvAll = me.StaffId ? (rows_(c.ss, 'StaffPrivate').find(r => r.StaffId === me.StaffId) || {}) : {};
+  if (me.StaffId) {      // the own personal details
+    const pv = pvAll;
     groups.push({ title: 'Private details', note: 'Kept in your private file. Only you can see these.', rows: [
       row('Gender', pv.Gender), row('Date of Birth', dmy_(pv.DOB) || pv.DOB), row('Aadhaar', maskId_(pv.Aadhaar)), row('PAN', maskId_(pv.PAN)),
       row(LABELS.DOJService, dmy_(pv.DOJService) || pv.DOJService), row(LABELS.DOJCadre, dmy_(pv.DOJCadre) || pv.DOJCadre), row(LABELS.DOJSchool, dmy_(pv.DOJSchool) || pv.DOJSchool),
@@ -2331,37 +2358,58 @@ function myProfile_(c) {
     ] });
   }
   const all = groups.reduce((a, g) => a.concat(g.rows), []);
-  const self = {}; if (!c.isHM && me.StaffId) { self.Mobile = me.Mobile || ''; SELF_KEYS.forEach(k => self[k] = prof[k] || ''); }
+  // the edit form: every field of the own profile, in groups
+  const K = selfKeys_(), self = {}, selfLabels = { Mobile: 'Mobile' }, selfGroups = [];
+  if (me.StaffId) {
+    self.Mobile = me.Mobile || '';
+    K.prof.forEach(k => { self[k] = selfIsDate_(k) ? (dmy_(prof[k]) || prof[k] || '') : (prof[k] || ''); selfLabels[k] = LABELS[k] || k; });
+    K.pers.forEach(k => { self[k] = selfIsDate_(k) ? (dmy_(pvAll[k]) || pvAll[k] || '') : (pvAll[k] || ''); selfLabels[k] = LABELS[k] || k; });
+    selfGroups.push(['Contact', ['Mobile', 'AltMobile', 'EmergencyName', 'EmergencyPhone', 'Address']]);
+    selfGroups.push(['Personal', ['Gender', 'DOB', 'Aadhaar', 'PAN', 'Qualification'].concat(sets[0][1])]);
+    selfGroups.push(['Service', ['DOJService', 'DOJCadre', 'DOJSchool', 'CFMSId', 'TreasuryId'].concat(sets[2][1])]);
+    selfGroups.push(['Pay and pension', sets[3][1]]);
+    selfGroups.push(['Bank and family', ['BankAccount', 'IFSC'].concat(sets[4][1])]);
+  }
   return { name: me.Name || st.HMName || c.email, role: role, email: c.email, staffId: me.StaffId || '', isHM: c.isHM, groups: groups,
-    self: c.isHM || !me.StaffId ? null : self, selfLabels: SELF_KEYS.reduce((o, k) => { o[k] = LABELS[k] || k; return o; }, { Mobile: 'Mobile' }),
+    self: me.StaffId ? self : null, selfLabels: selfLabels, selfGroups: selfGroups,
     filled: all.filter(r => r[1] !== '').length, total: all.length, updated: prof.Updated || '', updatedBy: prof.UpdatedBy || '' };
 }
 
-/* A staff member corrects the own details (My profile -> Edit my details).
- * Only these: the staff list's mobile and some profile fields. Gmail, role, classes, subjects, service, pay and bank
- * stay with the Head Master, and the private details (date of birth, address, Aadhaar…) are in the Head Master's
- * private file, which teachers cannot open. Every save is written to Changes, so the Head Master sees it in Staff activity. */
-const SELF_KEYS = ['AltMobile', 'EmergencyName', 'EmergencyPhone', 'BloodGroup', 'MotherTongue', 'MaritalStatus', 'IdMarks', 'ProfQualification', 'Trainings'];
+/* A staff member fills and corrects the own profile (My profile -> Edit my details): every detail of it.
+ * The sign-in Gmail, role, classes and subjects are the Head Master's. Every save is written to Changes (Staff activity). */
+const SELF_LOCK = ['StaffId', 'Updated', 'UpdatedBy'];
+// everything of the own profile: the profile sheet and the personal sheet. Not the sign-in Gmail, role, classes and subjects (Head Master).
+function selfKeys_() { return { prof: DATA_SCHEMA.StaffProfile.filter(k => SELF_LOCK.indexOf(k) < 0), pers: PRIV_SCHEMA.StaffPrivate.filter(k => SELF_LOCK.indexOf(k) < 0) }; }
+function selfIsDate_(k) { return /^DOB$|^DOJ|Date$/.test(k); }
 function myProfileSave_(c, p) {
   const me = c.staff || {};
   if (!me.StaffId) fail_('Your Gmail is not in the staff list yet. Ask your Head Master.');
-  const v = p.values || {};
-  const prof = {}; SELF_KEYS.forEach(k => { if (v[k] !== undefined) prof[k] = v[k]; });
+  const v = p.values || {}, K = selfKeys_();
+  const val = k => { let x = String(v[k] === null || v[k] === undefined ? '' : v[k]).trim().replace(/\s+/g, ' ').slice(0, 300); if (x && selfIsDate_(k)) { const d = dateAny_(x); if (!d) fail_((LABELS[k] || k) + ' must be a date (DD-MM-YYYY).'); x = d; } return x; };
+  const prof = {}, pers = {};
+  K.prof.forEach(k => { if (v[k] !== undefined) prof[k] = val(k); });
+  K.pers.forEach(k => { if (v[k] !== undefined) pers[k] = val(k); });
+  if (pers.Aadhaar !== undefined) { pers.Aadhaar = digits_(pers.Aadhaar); if (pers.Aadhaar && !/^\d{12}$/.test(pers.Aadhaar)) fail_('Aadhaar must be 12 digits.'); }
+  if (pers.PAN !== undefined) { pers.PAN = pers.PAN.toUpperCase().replace(/\s/g, ''); if (pers.PAN && !/^[A-Z]{5}\d{4}[A-Z]$/.test(pers.PAN)) fail_('PAN must look like ABCDE1234F.'); }
+  if (pers.IFSC !== undefined) { pers.IFSC = pers.IFSC.toUpperCase().replace(/\s/g, ''); if (pers.IFSC && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(pers.IFSC)) fail_('IFSC must look like SBIN0001234 (11 characters).'); }
+  if (pers.BankAccount !== undefined) { pers.BankAccount = pers.BankAccount.replace(/\s/g, ''); if (pers.BankAccount && !/^\d{6,20}$/.test(pers.BankAccount)) fail_('Bank account number must be digits only.'); }
+  ['AltMobile', 'EmergencyPhone'].forEach(k => { if (prof[k] !== undefined) { prof[k] = digits_(prof[k]); if (prof[k] && !/^[6-9]\d{9}$/.test(prof[k])) fail_((LABELS[k] || k) + ' must be 10 digits.'); } });
   const mob = v.Mobile === undefined ? null : digits_(v.Mobile);
   if (mob !== null && mob && !/^[6-9]\d{9}$/.test(mob)) fail_('Mobile must be 10 digits.');
   return withLock_(() => {
     const changed = [];
+    const note = (k, o, n) => changed.push({ area: 'staff', ref: me.StaffId, field: LABELS[k] || k, old: /Aadhaar|PAN|BankAccount/.test(k) ? maskId_(o) : String(o || ''), nw: /Aadhaar|PAN|BankAccount/.test(k) ? maskId_(n) : String(n || '') });
     if (mob !== null) {
       const sh = sheet_(c.ss, 'Staff'); const rows = table_(sh).rows.map(stripR_); const r = rows.find(x => x.StaffId === me.StaffId) || fail_('Staff member not found.');
-      if (String(r.Mobile || '') !== mob) { changed.push({ area: 'staff', ref: me.StaffId, field: 'Mobile', old: r.Mobile || '', nw: mob }); r.Mobile = mob; writeAll_(sh, DATA_SCHEMA.Staff, rows); }
+      if (String(r.Mobile || '') !== mob) { note('Mobile', r.Mobile, mob); r.Mobile = mob; writeAll_(sh, DATA_SCHEMA.Staff, rows); }
     }
-    const old = rows_(c.ss, 'StaffProfile').find(x => x.StaffId === me.StaffId) || {};
-    const diff = Object.keys(prof).filter(k => String(old[k] || '') !== String(prof[k] === null ? '' : prof[k]).trim().replace(/\s+/g, ' '));
-    if (diff.length) {
-      profileSave_(c, me.StaffId, prof);
-      diff.forEach(k => changed.push({ area: 'staff', ref: me.StaffId, field: LABELS[k] || k, old: String(old[k] || ''), nw: String(prof[k] || '') }));
-    }
-    logChanges_(c, changed);
+    const oldP = rows_(c.ss, 'StaffProfile').find(x => x.StaffId === me.StaffId) || {};
+    const dP = Object.keys(prof).filter(k => String(oldP[k] || '') !== prof[k]);
+    if (dP.length) { const send = {}; dP.forEach(k => { send[k] = prof[k]; note(k, oldP[k], prof[k]); }); profileSave_(c, me.StaffId, send); }
+    const oldS = rows_(c.ss, 'StaffPrivate').find(x => x.StaffId === me.StaffId) || {};
+    const dS = Object.keys(pers).filter(k => String(oldS[k] || '') !== pers[k]);
+    if (dS.length) { const send = {}; dS.forEach(k => { send[k] = pers[k]; note(k, oldS[k], pers[k]); }); savePrivate_(c, 'StaffPrivate', 'StaffId', me.StaffId, send); }
+    logChanges_(c, changed.slice(0, 60));
     return { ok: true, changed: changed.length };
   });
 }
@@ -3019,7 +3067,7 @@ function leaveSave_(c, p) {
   const half = !!p.half;
   if (half && from !== to) fail_('Half day: From and To must be the same day.');
   if (type.gender !== 'All') {
-    const pv = rows_(priv_(c), 'StaffPrivate').find(x => x.StaffId === st.StaffId) || {};
+    const pv = rows_(c.ss, 'StaffPrivate').find(x => x.StaffId === st.StaffId) || {};
     if (pv.Gender && pv.Gender.toLowerCase().charAt(0) !== type.gender.toLowerCase().charAt(0)) fail_(type.name + ' is only for ' + type.gender + ' staff.');
   }
   const cal = rows_(c.ss, 'Calendar');
@@ -3245,7 +3293,7 @@ function docData_(c, p) {
   const common = commonFields_(c);
   if (p.kind === 'staff') {
     if (!c.isHM) fail_('Staff documents: HM only.');
-    const pv = {}; rows_(priv_(c), 'StaffPrivate').forEach(r => pv[r.StaffId] = r);
+    const pv = {}; rows_(c.ss, 'StaffPrivate').forEach(r => pv[r.StaffId] = r);
     let staff = rows_(c.ss, 'Staff').filter(s => s.Active !== 'No');
     if (p.ids && p.ids.length) staff = staff.filter(s => p.ids.indexOf(s.StaffId) >= 0);
     return { common: common, records: staff.map(s => {
@@ -3979,7 +4027,7 @@ function admissionsInfo_(c) {
     nextAdmNo: nextAdmNo_(rows), thisYear: year.length, noAdmNo: rows.filter(r => !r.AdmNo && (r.Status || 'Active') === 'Active').length, year: c.settings.AcademicYear || '',
     yearStart: c.settings.YearStart || '', yearEnd: c.settings.YearEnd || '', medium: c.settings.Medium || '', state: c.settings.State || '',
     classes: rows_(c.ss, 'Classes').map(r => ({ cls: r.Class, sec: r.Section })), docs: ADM_DOCS, recent: recent, today: ymd_(new Date()),
-    subcastes: c.isHM ? Array.from(new Set(rows_(priv_(c), 'StudentsPrivate').map(r => String(r.SubCaste || '').trim()).filter(Boolean))).slice(0, 300) : []
+    subcastes: (c.isHM || c.ct) ? Array.from(new Set(rows_(c.ss, 'StudentsPrivate').map(r => String(r.SubCaste || '').trim()).filter(Boolean))).slice(0, 300) : []
   };
 }
 function admissionSave_(c, p) {
@@ -3998,7 +4046,7 @@ function admissionSave_(c, p) {
   const clean = cleanStudent_(s, classesSet);
   if (clean.DOB && clean.DOJ && clean.DOB >= clean.DOJ) fail_('Date of birth must be before the date of admission.');
   clean.JoinClass = clean.JoinClass || (isEdit ? '' : clean.Class);
-  const pv = p.priv && c.isHM ? cleanPrivAdm_(p.priv) : null;
+  const pv = p.priv && (c.isHM || c.ct) ? cleanPrivAdm_(p.priv) : null;
   const editSid = String(p.sid || '');
   return withLock_(() => {
     const sh = sheet_(c.ss, 'Students');
@@ -4034,7 +4082,7 @@ function admissionSave_(c, p) {
       logChanges_(c, [{ area: 'student', ref: row.SID, field: 'admitted', old: '', nw: row.AdmNo + ' ' + row.Name }]);
     }
     writeAll_(sh, DATA_SCHEMA.Students, rows);
-    if (pv) savePrivate_(c, 'StudentsPrivate', 'SID', row.SID, pv);
+    if (pv && personalOk_(c, row)) savePrivate_(c, 'StudentsPrivate', 'SID', row.SID, pv);
     return { ok: true, sid: row.SID, admNo: row.AdmNo, roll: row.Roll, edited: !!old };
   });
 }
@@ -4135,7 +4183,7 @@ function admissionUpload_(c, p) {
   return withLock_(() => {
     const sh = sheet_(c.ss, 'Students');
     const rows = table_(sh).rows.map(stripR_);
-    const pr = privOk ? table_(sheet_(priv_(c), 'StudentsPrivate')).rows.map(stripR_) : [];
+    const pr = privOk ? table_(sheet_(c.ss, 'StudentsPrivate')).rows.map(stripR_) : [];
     const prBy = {}; pr.forEach(r => prBy[r.SID] = r);
     const res = { rows: input.length, matched: 0, added: 0, updated: 0, unchanged: 0, filled: 0, replaced: 0, keptUdise: 0, keptSamples: [], warnings: warnings,
       unmatched: [], newSections: {}, sectionsAdded: c.isHM ? addSecs.map(x => secKey_(x.cls, x.sec)) : [], bySection: {}, rollsGiven: 0, udise: udise };
@@ -4203,7 +4251,7 @@ function admissionUpload_(c, p) {
     }
     if (p.commit) {
       writeAll_(sh, DATA_SCHEMA.Students, rows);
-      if (privOk) writeAll_(sheet_(priv_(c), 'StudentsPrivate'), PRIV_SCHEMA.StudentsPrivate, pr);
+      if (privOk) writeAll_(sheet_(c.ss, 'StudentsPrivate'), PRIV_SCHEMA.StudentsPrivate, pr);
       logChanges_(c, [{ area: 'import', ref: 'students', field: 'Upload file' + (udise ? ' (UDISE+)' : '') + (p.fileName ? ': ' + String(p.fileName).slice(0, 60) : ''), old: '', nw: res.added + ' new, ' + res.updated + ' updated' }]);
     }
     res.newSections = Object.keys(res.newSections);
@@ -4427,7 +4475,7 @@ function admissionGet_(c, p) {
   if (own && !inOwn_(own, r)) fail_('You can open only the students of your own class (' + c.ct + ').');
   const out = { student: stripR_(r), school: { name: c.settings.SchoolName || '', udise: c.udise, address: [c.settings.Address, c.settings.Mandal, c.settings.District].filter(Boolean).join(', ') },
     dobWords: r.DOB ? dateWords_(r.DOB) : '' };
-  if (c.isHM) out.priv = stripR_(rows_(priv_(c), 'StudentsPrivate').find(x => x.SID === p.sid) || { SID: p.sid });
+  if (personalOk_(c, r)) out.priv = stripR_(rows_(c.ss, 'StudentsPrivate').find(x => x.SID === p.sid) || { SID: p.sid });
   const ph = rows_(c.ss, 'Photos').find(x => x.SID === p.sid);
   out.photo = ph ? ph.Data : '';
   out.school.state = c.settings.State || '';
