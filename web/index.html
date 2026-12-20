@@ -301,10 +301,15 @@ function call(action, payload){
 }
 function bootDone(){ var b = $('smsBoot'); if (!b || b.classList.contains('out')) return; b.classList.add('out'); setTimeout(function(){ if (b.parentNode) b.parentNode.removeChild(b); }, 400); }
 function fail(err){ bootDone(); toast(err && err.message ? err.message : String(err), true); }
-function main(html){ $('main').innerHTML = html; S.touched = false; window.scrollTo(0, 0); if (S.bootHide){ S.bootHide = false; bootDone(); } }
+function main(html){ $('main').innerHTML = html; S.touched = false; window.scrollTo(0, 0); try { idLock(); } catch (x) { } if (S.bootHide){ S.bootHide = false; bootDone(); } }
 // has the person done anything on this screen since it was drawn? (a screen nobody has touched may be redrawn when newer data arrives)
 ['pointerdown', 'keydown', 'wheel', 'touchstart', 'input', 'change'].forEach(function(t){ document.addEventListener(t, function(ev){ var c = $('content'); if (c && ev.target && c.contains(ev.target)) S.touched = true; }, { passive: true, capture: true }); });
-function openModal(html){ $('modalBox').innerHTML = html; $('modal').style.display = 'flex'; }
+function openModal(html){ $('modalBox').innerHTML = html; $('modal').style.display = 'flex'; idLock(); }
+// PEN, APAAR, admission no and Child ID are what every upload finds a student by: only the Head Master changes them
+function idLock(){
+  if (!S.boot || !S.boot.me || S.boot.me.isHM) return;
+  ['st_', 'ad_'].forEach(function(p){ ['PEN', 'APAAR', 'AdmNo', 'ChildId'].forEach(function(k){ var x = $(p + k); if (x && !x.readOnly){ x.readOnly = true; x.title = 'Only the Head Master can change this number'; x.style.background = '#f2f2f5'; } }); });
+}
 function closeModal(){ $('modal').style.display = 'none'; $('modalBox').innerHTML = ''; }
 function toggleNav(){ $('nav').classList.toggle('open'); }
 function val(id){ var x = $(id); return x ? x.value.trim() : ''; }

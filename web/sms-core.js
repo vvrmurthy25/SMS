@@ -1217,6 +1217,8 @@ function nextSid_(rows) {
   const n = rows.reduce((m, r) => Math.max(m, Number(String(r.SID).replace(/\D/g, '')) || 0), 0) + 1;
   return 'S' + ('0000' + n).slice(-5);
 }
+// the numbers every upload finds a student by: only the Head Master changes them
+const ID_LOCK = ['PEN', 'APAAR', 'AdmNo', 'ChildId'];
 function studentSave_(c, p) {
   const s = p.student || {};
   const classesSet = {};
@@ -1227,6 +1229,7 @@ function studentSave_(c, p) {
     const rows = table_(sh).rows.map(stripR_);
     let row = s.SID ? rows.find(r => r.SID === s.SID) : null;
     if (s.SID && !row) fail_('Student not found.');
+    if (row && !c.isHM) ID_LOCK.forEach(k => { clean[k] = row[k] || ''; });          // the ID numbers are changed by the Head Master only
     if (!row && !c.isHM) fail_('New students are admitted by the Head Master (Admissions). You can update the students of your own class.');
     if (row && !P.sectionFull(c, row.Class, row.Section)) fail_('You do not have permission for this student.');
     if (!P.sectionFull(c, clean.Class, clean.Section)) fail_('You can add/edit students only in your own class.');
@@ -4001,6 +4004,7 @@ function admissionSave_(c, p) {
     const sh = sheet_(c.ss, 'Students');
     const rows = table_(sh).rows.map(stripR_);
     const old = editSid ? (rows.find(r => r.SID === editSid) || fail_('Student not found.')) : null;
+    if (old && !c.isHM) ID_LOCK.forEach(k => { clean[k] = old[k] || ''; });          // the ID numbers are changed by the Head Master only
     if (own) {
       if (!inOwn_(own, old)) fail_('You can update only the students of your own class (' + c.ct + ').');
       if (clean.Class !== old.Class || clean.Section !== old.Section) fail_('Only the Head Master can move a student to another class.');
