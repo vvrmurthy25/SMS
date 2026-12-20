@@ -438,10 +438,75 @@ function api(action, payload) {
     if (action === 'boot') return { ok: true, data: boot_(c) };
     if (c.state !== 'ok') return { ok: false, state: c.state, message: c.message || '', error: c.message || c.state };
     if (A.need && !A.need(c, p)) fail_('You do not have permission for this.');
+    if (p.commit && UNDO_SETS[action] && c.isHM) undoKeep_(c, action, p);        // a copy of the sheets this upload writes, taken first
     return { ok: true, data: A.run(c, p), warn: c.licWarn || '' };
   } catch (e) {
     return { ok: false, error: String(e && e.message ? e.message : e) };
   }
+}
+
+/* ---------- Undo the last upload ----------
+ * Just before an upload is saved, the sheets it writes are copied to "Undo_<sheet>" sheets of the same file
+ * (the private ones inside the Head Master's private file). "Undo the last upload" puts those copies back.
+ * One upload is kept: the latest. */
+const UNDO_SETS = {
+  importStudents: () => ({ label: 'Students upload', main: ['Students', 'Classes'], priv: ['StudentsPrivate'] }),
+  admissionUpload: () => ({ label: 'Admission forms upload', main: ['Students', 'Classes'], priv: ['StudentsPrivate'] }),
+  importStaff: () => ({ label: 'Staff list upload', main: ['Staff', 'StaffProfile'], priv: ['StaffPrivate'] }),
+  importMIS: () => ({ label: 'MIS attendance upload', main: ['Students', 'Attendance'], priv: [] }),
+  marksImport: (p) => {
+    const codes = {};
+    (Array.isArray(p.classes) ? p.classes : []).forEach(b => (b.exams || []).forEach(e => { const k = examCode_(e.code || e.title); if (k) codes[k] = 1; }));
+    return { label: 'Marks upload', main: ['Students', 'Attendance', 'Exams', 'ExamMax'].concat(Object.keys(codes).map(k => 'M_' + k)), priv: [] };
+  }
+};
+const UNDO_HEAD = ['Sheet', 'Where', 'Existed', 'Label', 'At', 'By'];
+function undoCopy_(from, to) {
+  const lr = to.getLastRow(), lc = to.getLastColumn();
+  if (lr >= 1 && lc >= 1) to.getRange(1, 1, lr, lc).clearContent();
+  if (!from) return;
+  const t = table_(from), head = t.head.filter(Boolean);
+  if (head.length) writeAll_(to, head, t.rows.map(stripR_));
+}
+function undoKeep_(c, action, p) {
+  const set = UNDO_SETS[action](p), at = nowStr_(), info = [];
+  withLock_(() => {
+    const one = (ss, name, where) => {
+      const src = ss.getSheetByName(name);
+      let dst = ss.getSheetByName('Undo_' + name); if (!dst) dst = ss.insertSheet('Undo_' + name);
+      undoCopy_(src, dst);
+      info.push({ Sheet: name, Where: where, Existed: src ? 'Yes' : 'No', Label: set.label, At: at, By: c.email });
+    };
+    set.main.forEach(n => one(c.ss, n, 'main'));
+    if (set.priv.length) { const ps = priv_(c); set.priv.forEach(n => one(ps, n, 'private')); }
+    const ish = c.ss.getSheetByName('UndoInfo') || c.ss.insertSheet('UndoInfo');
+    writeAll_(ish, UNDO_HEAD, info);
+  });
+}
+function undoInfo_(c) {
+  const sh = c.ss.getSheetByName('UndoInfo'); if (!sh) return null;
+  const rows = table_(sh).rows; if (!rows.length) return null;
+  return { label: rows[0].Label, at: rows[0].At, by: rows[0].By, sheets: rows.map(r => r.Sheet) };
+}
+function undoLast_(c) {
+  const sh = c.ss.getSheetByName('UndoInfo'); const rows = sh ? table_(sh).rows.map(stripR_) : [];
+  if (!rows.length) fail_('There is no upload to undo.');
+  return withLock_(() => {
+    let ps = null;
+    rows.forEach(r => {
+      const ss = r.Where === 'private' ? (ps = ps || priv_(c)) : c.ss;
+      const keep = ss.getSheetByName('Undo_' + r.Sheet); if (!keep) return;
+      let cur = ss.getSheetByName(r.Sheet);
+      if (!cur && r.Existed !== 'Yes') return;
+      if (!cur) cur = sheet_(ss, r.Sheet);
+      const t = table_(keep), head = t.head.filter(Boolean);
+      if (head.length) writeAll_(cur, head, t.rows.map(stripR_));
+      else writeAll_(cur, table_(cur).head.filter(Boolean), []);          // the sheet did not exist before the upload: emptied
+    });
+    writeAll_(sh, UNDO_HEAD, []);
+    logChanges_(c, [{ area: 'import', ref: 'undo', field: rows[0].Label + ' of ' + rows[0].At + ' undone', old: '', nw: '' }]);
+    return { ok: true, label: rows[0].Label, at: rows[0].At };
+  });
 }
 
 function boot_(c) {
@@ -1284,7 +1349,7 @@ function importStudents_(c, p) {
   return withLock_(() => {
     const sh = sheet_(c.ss, 'Students');
     const rows = table_(sh).rows.map(stripR_);
-    const res = { added: 0, updated: 0, skipped: [], unchanged: 0, newSections: {}, sectionsAdded: addSecs.map(x => secKey_(x.cls, x.sec)), rollsGiven: 0, bySection: {} , differences: [] };
+    const res = { added: 0, updated: 0, skipped: [], unchanged: 0, newSections: {}, sectionsAdded: addSecs.map(x => secKey_(x.cls, x.sec)), rollsGiven: 0, bySection: {} , differences: [], warnings: [] };
     const privRows = [];
     const touched = [];
     const used = {};          // SID -> row of this file that already filled it
@@ -1294,7 +1359,8 @@ function importStudents_(c, p) {
       if (!name || /^\d+$/.test(name)) { res.skipped.push({ row: i + 1, why: 'no name' }); return; }
       if (!cls || !sec) { res.skipped.push({ row: i + 1, name: name, why: 'class/section missing' }); return; }
       if (!classesSet[secKey_(cls, sec)]) { res.newSections[secKey_(cls, sec)] = 1; res.skipped.push({ row: i + 1, name: name, why: 'section ' + secKey_(cls, sec) + ' not in Setup' }); return; }
-      const pen = cleanId_(x.PEN).replace(/\D/g, '');
+      let pen = cleanId_(x.PEN).replace(/\D/g, '');
+      if (pen && pen.length !== 11) { if (res.warnings.length < 100) res.warnings.push('Row ' + (i + 1) + ' ' + name + ': PEN “' + x.PEN + '” is not 11 digits, left out'); pen = ''; }
       const father = String(udiseVal_(x.Father) || '').trim().toUpperCase();
       const apaar = cleanId_(x.APAAR), admNo = cleanId_(x.AdmNo).toUpperCase(), apaarOk = apaar && apaar.indexOf('*') < 0 ? apaar : '';
       // the student is found by an ID first (PEN, APAAR, admission no). Only without one: by name + father + class,
@@ -2348,6 +2414,8 @@ const ACTIONS = {
 
   home: { need: P.any, run: home_ },
   staffSyncNow: { need: P.hm, run: c => { const sy = syncStaffAccess_(c); if (!sy.warn) PropertiesService.getUserProperties().deleteProperty('SYNC_DUE'); return { ok: !sy.warn, count: sy.count || 0 }; } },
+  undoInfo: { need: P.hm, run: undoInfo_ },
+  undoLast: { need: P.hm, run: undoLast_ },
   myProfile: { need: P.any, run: myProfile_ },
   myProfileSave: { need: P.any, run: myProfileSave_ },
   hmHandover: { need: P.hm, run: hmHandover_ },
