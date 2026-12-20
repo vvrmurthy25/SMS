@@ -401,6 +401,7 @@ const P = {
   hm: c => c.isHM,
   any: c => true,
   hmDeo: c => c.isHM || c.deo,
+  hmLib: c => c.isHM && c.settings.SW_Library === 'ON',          // uploads are the Head Master's only (library on)
   fees: c => (c.isHM || c.fees) && c.settings.SW_Fees === 'ON',
   lib: c => (c.isHM || c.lib) && c.settings.SW_Library === 'ON',
   inv: c => (c.isHM || c.inv) && c.settings.SW_Inventory === 'ON',
@@ -561,8 +562,14 @@ function schoolChoose_(p) {
 
 /* ---------- Head Master, first time only: the school's details ---------- */
 function cleanText_(v, max) { return String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max); }
+// the site owner's Gmail (config.js OWNER_EMAIL): it runs the sign-in list and never holds a school
+function isOwner_(email) {
+  const o = String(((typeof window !== 'undefined' && window.SMS_CONFIG) || {}).OWNER_EMAIL || '').trim().toLowerCase();
+  return !!o && String(email || '').trim().toLowerCase() === o;
+}
 function schoolSetup_(p) {
   const email = me_();
+  if (isOwner_(email)) fail_('This is the site owner’s Gmail. A school cannot be set up with it: the Head Master signs in with the Head Master’s own Gmail.');
   const udise = String(p.udise === undefined || p.udise === null ? '' : p.udise).trim();
   const school = cleanText_(p.schoolName, 100), address = cleanText_(p.address, 200), hmName = cleanText_(p.hmName, 60);
   const phone = String(p.hmPhone === undefined || p.hmPhone === null ? '' : p.hmPhone).trim();
@@ -1283,6 +1290,7 @@ function importStudents_(c, p) {
     const res = { added: 0, updated: 0, skipped: [], unchanged: 0, newSections: {}, sectionsAdded: addSecs.map(x => secKey_(x.cls, x.sec)), rollsGiven: 0, bySection: {} };
     const privRows = [];
     const touched = [];
+    const used = {};          // SID -> row of this file that already filled it
     input.forEach((x, i) => {
       const name = String(x.Name || '').trim().toUpperCase().replace(/\s+/g, ' ');
       const cls = normClass_(x.Class), sec = String(x.Section || '').trim().toUpperCase();
@@ -1291,9 +1299,18 @@ function importStudents_(c, p) {
       if (!classesSet[secKey_(cls, sec)]) { res.newSections[secKey_(cls, sec)] = 1; res.skipped.push({ row: i + 1, name: name, why: 'section ' + secKey_(cls, sec) + ' not in Setup' }); return; }
       const pen = cleanId_(x.PEN).replace(/\D/g, '');
       const father = String(udiseVal_(x.Father) || '').trim().toUpperCase();
-      let row = (pen && rows.find(r => r.PEN === pen)) ||
-        rows.find(r => r.Name === name && r.Father === father && r.Class === cls && (r.Status || 'Active') === 'Active');
-      const apaar = cleanId_(x.APAAR);
+      const apaar = cleanId_(x.APAAR), admNo = cleanId_(x.AdmNo).toUpperCase(), apaarOk = apaar && apaar.indexOf('*') < 0 ? apaar : '';
+      // the student is found by an ID first (PEN, APAAR, admission no). Only without one: by name + father + class,
+      // and only when exactly one active student fits and none of the IDs says it is another child.
+      let row = (pen && rows.find(r => r.PEN === pen)) || (apaarOk && rows.find(r => r.APAAR === apaarOk)) ||
+        (admNo && rows.find(r => String(r.AdmNo || '').toUpperCase() === admNo)) || null;
+      if (!row) {
+        const fits = r => !(pen && r.PEN && r.PEN !== pen) && !(apaarOk && r.APAAR && r.APAAR !== apaarOk) && !(admNo && r.AdmNo && String(r.AdmNo).toUpperCase() !== admNo);
+        const same = rows.filter(r => r.Name === name && r.Father === father && r.Class === cls && (r.Status || 'Active') === 'Active' && fits(r));
+        if (same.length > 1) { res.skipped.push({ row: i + 1, name: name, why: same.length + ' students in class ' + cls + ' have this name and father’s name: add PEN or admission no to tell them apart' }); return; }
+        row = same[0] || null;
+      }
+      if (row && used[row.SID]) { res.skipped.push({ row: i + 1, name: name, why: 'the same student is already on row ' + used[row.SID] + ' of this file' }); return; }
       const upd = {
         Name: name, Class: cls, Section: sec, Gender: /^f/i.test(x.Gender) ? 'Female' : (/^m/i.test(x.Gender) ? 'Male' : (/^t/i.test(x.Gender) ? 'Other' : '')),
         PEN: pen, StateCode: cleanId_(x.StateCode), APAAR: apaar.indexOf('*') >= 0 ? '' : apaar,
@@ -1312,6 +1329,7 @@ function importStudents_(c, p) {
         Object.keys(upd).forEach(k => { if (upd[k] && String(row[k] || '') !== upd[k]) { row[k] = upd[k]; ch = true; } });
         if (ch) res.updated++; else res.unchanged++;
       }
+      used[row.SID] = i + 1;
       row.SrcUDISE = srcAdd_(row.SrcUDISE, Object.keys(upd).filter(k => upd[k]).concat(['SocialCategory', 'NameAsAadhaar', 'BPL', 'CWSN', 'Impairment', 'MinorityGroup']));
       touched.push(row);
       const k = secKey_(cls, sec); res.bySection[k] = (res.bySection[k] || 0) + 1;
@@ -1818,14 +1836,23 @@ function importMIS_(c, p) {
     const res = { matched: 0, unmatched: [], dobSkipped: 0, idsFilled: 0, monthsLoaded: 0, mismatch: [] };
     const calCache = {};
     const mism = {};
+    const seen = {};          // SID -> row of this file that already filled it
     input.forEach((x, i) => {
       const pen = cleanId_(x.PEN).replace(/\D/g, ''), cid = cleanId_(x.ChildId).replace(/\D/g, '');
       const name = String(x.Name || '').trim().toUpperCase().replace(/\s+/g, ' ');
       if (!name || /^\d+$/.test(name)) return;
       const cls = normClass_(x.Class), sec = String(x.Section || '').trim().toUpperCase();
-      const s = (pen && students.find(r => r.PEN === pen)) || (cid && students.find(r => r.ChildId === cid)) ||
-        students.find(r => r.Name === name && r.Class === cls && r.Section === sec);
-      if (!s) { res.unmatched.push({ row: i + 1, name: name, cls: secKey_(cls, sec), pen: pen }); return; }
+      let s = (pen && students.find(r => r.PEN === pen)) || (cid && students.find(r => r.ChildId === cid)) || null;
+      if (!s) {
+        // by name only when exactly one active child of that section fits and no ID says it is another child
+        const same = students.filter(r => r.Name === name && r.Class === cls && r.Section === sec && (r.Status || 'Active') === 'Active' &&
+          !(pen && r.PEN && r.PEN !== pen) && !(cid && r.ChildId && r.ChildId !== cid));
+        if (same.length > 1) { res.unmatched.push({ row: i + 1, name: name, cls: secKey_(cls, sec), pen: pen, why: same.length + ' students with this name' }); return; }
+        s = same[0] || null;
+      }
+      if (!s) { res.unmatched.push({ row: i + 1, name: name, cls: secKey_(cls, sec), pen: pen, why: 'not in the student list' }); return; }
+      if (seen[s.SID]) { res.unmatched.push({ row: i + 1, name: name, cls: secKey_(cls, sec), pen: pen, why: 'same student as row ' + seen[s.SID] }); return; }
+      seen[s.SID] = i + 1;
       res.matched++;
       if (cid && s.ChildId !== cid) { s.ChildId = cid; res.idsFilled++; }
       const adm = cleanId_(x.AdmNo);
@@ -2188,8 +2215,39 @@ function myProfile_(c) {
     ] });
   }
   const all = groups.reduce((a, g) => a.concat(g.rows), []);
+  const self = {}; if (!c.isHM && me.StaffId) { self.Mobile = me.Mobile || ''; SELF_KEYS.forEach(k => self[k] = prof[k] || ''); }
   return { name: me.Name || st.HMName || c.email, role: role, email: c.email, staffId: me.StaffId || '', isHM: c.isHM, groups: groups,
+    self: c.isHM || !me.StaffId ? null : self, selfLabels: SELF_KEYS.reduce((o, k) => { o[k] = LABELS[k] || k; return o; }, { Mobile: 'Mobile' }),
     filled: all.filter(r => r[1] !== '').length, total: all.length, updated: prof.Updated || '', updatedBy: prof.UpdatedBy || '' };
+}
+
+/* A staff member corrects the own details (My profile -> Edit my details).
+ * Only these: the staff list's mobile and some profile fields. Gmail, role, classes, subjects, service, pay and bank
+ * stay with the Head Master, and the private details (date of birth, address, Aadhaar…) are in the Head Master's
+ * private file, which teachers cannot open. Every save is written to Changes, so the Head Master sees it in Staff activity. */
+const SELF_KEYS = ['AltMobile', 'EmergencyName', 'EmergencyPhone', 'BloodGroup', 'MotherTongue', 'MaritalStatus', 'IdMarks', 'ProfQualification', 'Trainings'];
+function myProfileSave_(c, p) {
+  const me = c.staff || {};
+  if (!me.StaffId) fail_('Your Gmail is not in the staff list yet. Ask your Head Master.');
+  const v = p.values || {};
+  const prof = {}; SELF_KEYS.forEach(k => { if (v[k] !== undefined) prof[k] = v[k]; });
+  const mob = v.Mobile === undefined ? null : digits_(v.Mobile);
+  if (mob !== null && mob && !/^[6-9]\d{9}$/.test(mob)) fail_('Mobile must be 10 digits.');
+  return withLock_(() => {
+    const changed = [];
+    if (mob !== null) {
+      const sh = sheet_(c.ss, 'Staff'); const rows = table_(sh).rows.map(stripR_); const r = rows.find(x => x.StaffId === me.StaffId) || fail_('Staff member not found.');
+      if (String(r.Mobile || '') !== mob) { changed.push({ area: 'staff', ref: me.StaffId, field: 'Mobile', old: r.Mobile || '', nw: mob }); r.Mobile = mob; writeAll_(sh, DATA_SCHEMA.Staff, rows); }
+    }
+    const old = rows_(c.ss, 'StaffProfile').find(x => x.StaffId === me.StaffId) || {};
+    const diff = Object.keys(prof).filter(k => String(old[k] || '') !== String(prof[k] === null ? '' : prof[k]).trim().replace(/\s+/g, ' '));
+    if (diff.length) {
+      profileSave_(c, me.StaffId, prof);
+      diff.forEach(k => changed.push({ area: 'staff', ref: me.StaffId, field: LABELS[k] || k, old: String(old[k] || ''), nw: String(prof[k] || '') }));
+    }
+    logChanges_(c, changed);
+    return { ok: true, changed: changed.length };
+  });
 }
 
 const AREA_NAME = { marks: 'Marks', attendance: 'Attendance', student: 'Students', staff: 'Staff', calendar: 'Calendar', fees: 'Fees', leave: 'Leave', library: 'Library',
@@ -2244,6 +2302,7 @@ const ACTIONS = {
   home: { need: P.any, run: home_ },
   staffSyncNow: { need: P.hm, run: c => { const sy = syncStaffAccess_(c); if (!sy.warn) PropertiesService.getUserProperties().deleteProperty('SYNC_DUE'); return { ok: !sy.warn, count: sy.count || 0 }; } },
   myProfile: { need: P.any, run: myProfile_ },
+  myProfileSave: { need: P.any, run: myProfileSave_ },
   hmHandover: { need: P.hm, run: hmHandover_ },
   activity: { need: P.hm, run: activity_ },
   setupGet: { need: P.hm, run: setupGet_ },
@@ -2282,7 +2341,7 @@ const ACTIONS = {
   attGet: { need: P.any, run: attGet_ },
   attSave: { need: P.any, run: attSave_ },
   attSummary: { need: P.any, run: attSummary_ },
-  importMIS: { need: P.hmDeo, run: importMIS_ },
+  importMIS: { need: P.hm, run: importMIS_ },
 
   calList: { need: P.any, run: calList_ },
   calSave: { need: P.hm, run: calSave_ },
@@ -4253,7 +4312,7 @@ function moduleActions_() { return {
   admissionRegister: { need: P.hmDeo, run: admissionRegister_ },
   admissionList: { need: P.hmDeoCt, run: admissionList_ },
   admissionGetMany: { need: P.hmDeoCt, run: admissionGetMany_ },
-  admissionUpload: { need: P.hmDeo, run: admissionUpload_ },
+  admissionUpload: { need: P.hm, run: admissionUpload_ },
   marksImport: { need: P.hm, run: marksImport_ },
   mobilesList: { need: P.hmDeoCt, run: mobilesList_ },
   mobilesSave: { need: P.hmDeoCt, run: mobilesSave_ },
@@ -4314,7 +4373,7 @@ function moduleActions_() { return {
 
   booksList: { need: P.lib, run: booksList_ },
   bookSave: { need: P.lib, run: bookSave_ },
-  booksImport: { need: P.lib, run: booksImport_ },
+  booksImport: { need: P.hmLib, run: booksImport_ },
   libIssue: { need: P.lib, run: libIssue_ },
   libReturn: { need: P.lib, run: libReturn_ },
   libBulkIssue: { need: P.lib, run: libBulkIssue_ },

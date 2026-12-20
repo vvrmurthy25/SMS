@@ -431,6 +431,15 @@ function welcome(email, b){
       WL_NOTE + '</div></div>');
     return;
   }
+  // the site owner's Gmail never sets up a school (config.js OWNER_EMAIL)
+  var ownerG = String((window.SMS_CONFIG || {}).OWNER_EMAIL || '').trim().toLowerCase();
+  if (!nf && ownerG && String(email || '').trim().toLowerCase() === ownerG){
+    main('<div class="welcome"><div class="card wl"><div class="wlIc note" aria-hidden="true">' + SMS_IC.warn + '</div><h1>This is the site owner’s Gmail</h1>' + wlWho(email) +
+      '<p class="mute">A school cannot be set up with this Gmail. It runs the sign-in list for all schools, and a school’s data must stay in its own Head Master’s Google Drive.</p>' +
+      '<p class="mute">Head Masters: sign out and sign in with your own Gmail.</p>' +
+      '<div class="btns" style="justify-content:center"><button class="btn" onclick="switchGmail()">Use a different Gmail</button></div>' + WL_NOTE + '</div></div>');
+    return;
+  }
   // first time: the Head Master types the school's details once
   main('<div class="welcome wide"><div class="card wl"><div class="wlIc" aria-hidden="true">' + SMS_IC.mark + '</div><h1>Set up your school</h1>' + wlWho(email) +
     '<p class="mute" style="margin:6px 0 18px">' + (nf ? 'This Gmail is the Head Master of <b>' + e(nf.school || 'your school') + '</b>, but the school’s data file was not found in this Gmail’s Google Drive. Filling this in makes a new, empty file.'
@@ -525,7 +534,7 @@ function can(what){
     case 'marks': return m.isHM || m.deo || !!m.ct || teach;
     case 'results': return m.isHM;                 // results are for the Head Master only
     case 'att': return m.isHM || m.deo || !!m.ct;
-    case 'import': return m.isHM || m.deo;
+    case 'import': return m.isHM;                  // every upload is the Head Master's only
     case 'report': return m.isHM || m.deo;
     case 'students': return true;
   }
@@ -1175,7 +1184,7 @@ var IMPORTS = {
     ['SpouseName', 'Spouse Name', ['spousename', 'spouse', 'nameofthespouse']], ['SpouseEmployee', 'Spouse is an Employee', ['spouseemployee', 'spouseemployed']], ['SpouseDept', 'Spouse Department', ['spousedepartment', 'spousedept']], ['SpouseWorkplace', 'Spouse Working Place', ['spouseworkingplace', 'spouseplace']]
   ], required: ['Name'] }
 };
-function importTypes(){ return S.boot.me.isHM ? ['students', 'mis', 'staff'] : ['mis']; }
+function importTypes(){ return S.boot.me.isHM ? ['students', 'mis', 'staff'] : []; }
 // preset = 'staff' (School & Staff → Upload staff list) or 'mis' (Attendance → Upload MIS file)
 function screenImport(preset){
   var types = importTypes();
@@ -1264,7 +1273,7 @@ function importRun(commit){
     }
     if (S.imp.type === 'mis') {
       h += '<p>Matched students: <b>' + r.matched + '</b> · Months loaded: <b>' + r.monthsLoaded + '</b> · IDs filled: ' + r.idsFilled + ' · Wrong dates of birth ignored: ' + r.dobSkipped + '</p>';
-      if (r.unmatched.length) h += '<div class="msg">Not found in our student list (' + r.unmatched.length + '): ' + e(r.unmatched.slice(0, 15).map(function(u){ return u.name + ' (' + u.cls + ')'; }).join(', ')) + (r.unmatched.length > 15 ? ' …' : '') + '. Import the UDISE file first, or check PEN numbers.</div>';
+      if (r.unmatched.length) h += '<div class="msg">Not found in our student list (' + r.unmatched.length + '): ' + e(r.unmatched.slice(0, 15).map(function(u){ return u.name + ' (' + u.cls + (u.why && u.why !== 'not in the student list' ? ', ' + u.why : '') + ')'; }).join(', ')) + (r.unmatched.length > 15 ? ' …' : '') + '. Import the UDISE file first, or check PEN numbers.</div>';
       if (r.mismatch.length) h += '<div class="msg">Working days in the MIS file differ from our calendar (sudden holidays?): ' + e(r.mismatch.map(function(x){ return 'Class ' + x.cls + ' ' + monLabel(x.month) + ': MIS ' + x.mis + ', calendar ' + x.calendar; }).join('; ')) + '. If there was a sudden holiday, add it in the calendar.</div>';
     }
     if (S.imp.type === 'staff'){
@@ -1408,6 +1417,7 @@ can = function(w){
     case 'fees': return sw.Fees && (m.isHM || m.fees);
     case 'transport': return sw.Transport && m.isHM;
     case 'library': return sw.Library && (m.isHM || m.lib);
+    case 'hmlib': return sw.Library && m.isHM;          // book list upload: Head Master only
     case 'inventory': return sw.Inventory && (m.isHM || m.inv);
     case 'payroll': return sw.Payroll && m.isHM;
   }
@@ -1419,7 +1429,7 @@ NAV.push(['Timetable', 'tt', 'Timetable', 'office'], ['', 'subs', 'Substitutes',
   ['Office', 'fees', 'Fees', 'fees'], ['', 'transport', 'Transport', 'transport'], ['', 'library', 'Library', 'library'], ['', 'inventory', 'Inventory', 'inventory'],
   ['Admin', 'switches', 'Settings & Switches', 'hm'], ['', 'yearend', 'Backup & Year End', 'hm']);
 // Admissions first in the students group (group renamed "Admissions & Students")
-(function(){ var i = NAV.findIndex(function(n){ return n[1] === 'students'; }); NAV[i][0] = 'Admission and Student Management'; NAV.splice(i, 0, ['Admission and Student Management', 'admissions', 'Admissions', 'hmdeoct']); NAV.splice(i + 2, 0, ['Admission and Student Management', 'mobiles', 'Mobile Number Update', 'hmdeoct']); NAV.push(['', 'staffup', 'Upload Staff List', 'hm'], ['', 'ctassign', 'Class Teachers & Sign-in', 'hm'], ['', 'activity', 'Staff Activity', 'hm'], ['', 'attup', 'Upload MIS File', 'import'], ['', 'libup', 'Upload Book List', 'library'], ['', 'marksup', 'Upload Marks File', 'hm']); })();
+(function(){ var i = NAV.findIndex(function(n){ return n[1] === 'students'; }); NAV[i][0] = 'Admission and Student Management'; NAV.splice(i, 0, ['Admission and Student Management', 'admissions', 'Admissions', 'hmdeoct']); NAV.splice(i + 2, 0, ['Admission and Student Management', 'mobiles', 'Mobile Number Update', 'hmdeoct']); NAV.push(['', 'staffup', 'Upload Staff List', 'hm'], ['', 'ctassign', 'Class Teachers & Sign-in', 'hm'], ['', 'activity', 'Staff Activity', 'hm'], ['', 'attup', 'Upload MIS File', 'import'], ['', 'libup', 'Upload Book List', 'hmlib'], ['', 'marksup', 'Upload Marks File', 'hm']); })();
 // Reports & Cards (the Smart School AI Tools) right after Results
 NAV.splice(NAV.findIndex(function(n){ return n[1] === 'results'; }) + 1, 0, ['', 'tools', 'Reports & Cards', 'hmct']);
 // each module has its own upload (staff → School & Staff, MIS → Attendance, books → Library); the Import Hub in Admissions is for students only
@@ -2461,7 +2471,7 @@ SCREENS.admissions = function(){
     var h = '<h1>Admissions</h1><div class="card"><div class="stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">' +
       '<div class="stat"><div class="mute">Admissions in ' + e(d.year || 'this year') + '</div><b style="font-size:26px">' + d.thisYear + '</b></div>' +
       '<div class="stat"><div class="mute">Next admission number</div><b style="font-size:26px">' + e(d.nextAdmNo) + '</b></div></div>' +
-      '<div class="admActs"><button class="btn big" id="admUpBtn" onclick="admUpload()"><span class="ai">⬆</span><span><b>Upload file or paste sheet link</b><small>UDISE+, MIS, any Excel / CSV or a Google Sheet link — fills the students’ admission forms</small></span></button>' +
+      '<div class="admActs">' + (m.isHM ? '<button class="btn big" id="admUpBtn" onclick="admUpload()"><span class="ai">⬆</span><span><b>Upload file or paste sheet link</b><small>UDISE+, MIS, any Excel / CSV or a Google Sheet link — fills the students’ admission forms</small></span></button>' : '') +
       '<button class="btn big l" id="admNewBtn" onclick="admForm()"><span class="ai">✍</span><span><b>Manual admission form</b><small>For a new student — type the details, take or upload the photo</small></span></button></div>' +
       '<div class="btns"><button class="btn g" onclick="admRegister()">Admission register</button></div>' +
       (d.noAdmNo ? '<div class="msg">' + d.noAdmNo + ' student' + (d.noAdmNo === 1 ? ' has' : 's have') + ' no admission number yet — the UDISE+ sheet does not include it. Type each one from your admission register in the student’s form.' + (d.nextAdmNo === '1' ? ' For the first new admission, type the next number from your register; after that it continues by itself.' : '') + '</div>' : '') + '</div>';
@@ -3484,17 +3494,39 @@ function myProfile(){
       '<p><span class="pill">' + e(d.role) + '</span> <span class="mute">' + e(d.email) + '</span></p></div>' +
       '<button type="button" class="mhX" aria-label="Close" title="Close" onclick="closeModal()">✕</button></div>' +
       '<p class="mute pfNote">' + d.filled + ' of ' + d.total + ' details are filled in.' + (d.updated ? ' Last updated ' + e(d.updated) + '.' : '') +
-      (d.isHM ? '' : ' These are the details your Head Master has recorded. To correct anything, tell your Head Master.') + '</p>';
+      (d.isHM ? '' : ' Your mobile, contact and some personal details you can correct yourself (Edit my details). For anything else, tell your Head Master.') + '</p>';
     d.groups.forEach(function(g){
       h += '<section class="pfG"><h3>' + e(g.title) + '</h3>' + (g.note ? '<p class="mute small">' + e(g.note) + '</p>' : '') + '<dl>' +
         g.rows.map(function(r){ return '<div><dt>' + e(r[0]) + '</dt><dd' + (r[1] ? '' : ' class="none"') + '>' + (r[1] ? e(r[1]) : 'Not filled in') + '</dd></div>'; }).join('') + '</dl></section>';
     });
-    h += '<div class="btns">' + (d.isHM && d.staffId && window.openProfile ? '<button class="btn" onclick="closeModal();openProfile(\'' + e(d.staffId) + '\')">Edit my details</button>' : '') +
+    S.myProf = d;
+    h += '<div class="btns">' + (d.self ? '<button class="btn" onclick="myProfileEdit()">Edit my details</button>' : '') + (d.isHM && d.staffId && window.openProfile ? '<button class="btn" onclick="closeModal();openProfile(\'' + e(d.staffId) + '\')">Edit my details</button>' : '') +
       (d.isHM ? '<button class="btn g" onclick="closeModal();handoverBox()">Change Head Master Gmail</button>' : '') +
       '<button class="btn g" onclick="closeModal()">Close</button><button class="btn d" onclick="closeModal();signOut()">Sign out</button></div></div>';
     infoBox(h);
   }).catch(fail);
 }
+function myProfileEdit(){
+  var d = S.myProf || {}, v = d.self || {}, L = d.selfLabels || {};
+  var f = function(k, attrs){ return '<label style="flex:1 1 220px">' + e(L[k] || k) + '<input id="mpe_' + k + '" value="' + e(v[k] || '') + '"' + (attrs || '') + '></label>'; };
+  var phone = ' inputmode="numeric" maxlength="10" oninput="this.value=this.value.replace(/\\D/g,\'\').slice(0,10)"';
+  closeModal();
+  openModal('<div class="pf"><h2>Edit my details</h2><p class="mute">Your Head Master sees every change in Staff activity. Gmail, role, classes, subjects, service and pay details, date of birth and address are changed by the Head Master.</p>' +
+    '<div class="row">' + f('Mobile', phone) + f('AltMobile', phone) + '</div>' +
+    '<div class="row">' + f('EmergencyName', ' maxlength="60"') + f('EmergencyPhone', phone) + '</div>' +
+    '<div class="row">' + f('BloodGroup', ' maxlength="10"') + f('MotherTongue', ' maxlength="30"') + f('MaritalStatus', ' maxlength="20"') + '</div>' +
+    '<div class="row">' + f('ProfQualification', ' maxlength="120"') + f('IdMarks', ' maxlength="120"') + '</div>' +
+    '<div class="row">' + f('Trainings', ' maxlength="300"') + '</div>' +
+    '<div class="btns"><button class="btn" id="mpeSave" onclick="myProfileSaveNow()">Save</button><button class="btn g" onclick="closeModal();myProfile()">Cancel</button></div></div>');
+}
+function myProfileSaveNow(){
+  var vals = {};
+  ['Mobile', 'AltMobile', 'EmergencyName', 'EmergencyPhone', 'BloodGroup', 'MotherTongue', 'MaritalStatus', 'ProfQualification', 'IdMarks', 'Trainings'].forEach(function(k){ var x = $('mpe_' + k); if (x) vals[k] = x.value.trim(); });
+  var b = $('mpeSave'); if (b) b.disabled = true;
+  call('myProfileSave', { values: vals }).then(function(r){ closeModal(); toast(r.changed ? 'Saved' : 'Nothing changed'); myProfile(); })
+    .catch(function(x){ if (b) b.disabled = false; fail(x); });
+}
+window.myProfileEdit = myProfileEdit; window.myProfileSaveNow = myProfileSaveNow;
 /* ---------- hand the school over to another Gmail (a new Head Master, or the school's official Gmail) ---------- */
 function handoverBox(){
   var me = S.boot.email;
